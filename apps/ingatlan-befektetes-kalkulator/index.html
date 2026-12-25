@@ -1,0 +1,3210 @@
+<!DOCTYPE html>
+<html lang="hu" class="antialiased">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>Ingatlanbefektetés-kalkulátor</title>
+    <!-- Betűtípusok -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS betöltése -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        if (window.tailwind) {
+            tailwind.config = {
+                darkMode: 'class',
+                theme: {
+                    extend: {
+                        fontFamily: {
+                            display: ['Fraunces', 'Georgia', 'serif'],
+                            sans: ['Plus Jakarta Sans', 'system-ui', '-apple-system', 'sans-serif'],
+                            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+                        }
+                    }
+                }
+            };
+        }
+        // Korai téma-inicializálás a villanás (FOUC) elkerülésére
+        (function () {
+            try {
+                const raw = localStorage.getItem('ingatlan_roi_store_v1');
+                const parsed = raw ? JSON.parse(raw) : null;
+                const pref = (parsed && parsed.theme) || 'system';
+                const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                const isDark = pref === 'dark' || (pref === 'system' && prefersDark);
+                document.documentElement.classList.toggle('dark', isDark);
+            } catch (e) {
+                if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                    document.documentElement.classList.add('dark');
+                }
+            }
+        })();
+    </script>
+    <style>
+        html {
+            color-scheme: light;
+        }
+        :root {
+            --chart-wealth: #1F6E43;
+            --chart-debt: #B84324;
+            --chart-cash: #57544D;
+            --chart-bond: #235B8C;
+            --chart-base: #858075;
+            --chart-grid: #DFD9CE;
+            --chart-zero: #B9B2A5;
+            --chart-label: #757066;
+            --chart-surface: #FAF8F4;
+        }
+        html.dark {
+            color-scheme: dark;
+            --chart-wealth: #4CC38A;
+            --chart-debt: #DE613E;
+            --chart-cash: #A5A198;
+            --chart-bond: #68A8DE;
+            --chart-base: #78756E;
+            --chart-grid: #23262C;
+            --chart-zero: #3A3E47;
+            --chart-label: #8C8981;
+            --chart-surface: #16181B;
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        button:not(:disabled) {
+            cursor: pointer;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Lenyitható panel animáció */
+        .collapse-grid {
+            display: grid;
+            grid-template-rows: 0fr;
+            transition: grid-template-rows 0.2s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+        .collapse-grid.open {
+            grid-template-rows: 1fr;
+        }
+        .collapse-inner {
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="bg-[#F4F1EA] text-[#141413] dark:bg-[#111214] dark:text-[#ECE9E2] min-h-screen font-sans selection:bg-[#B84324]/20 dark:selection:bg-[#DE613E]/25 transition-colors duration-150">
+
+    <!-- Fejléc és navigáció -->
+    <header class="max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-7">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <h1 class="font-display text-2xl sm:text-[32px] font-medium tracking-[-0.03em] leading-[1.08] text-[#141413] dark:text-[#ECE9E2]">
+                Lakásvásárlás és bérbeadás megtérülése
+            </h1>
+
+            <nav aria-label="Oldalak" class="w-full sm:w-auto flex items-center p-0.5 rounded-[4px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-xs">
+                <button id="navBtnCalc" type="button"
+                    class="flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-[3px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] font-medium transition-colors">
+                    Kalkulátor
+                </button>
+                <button id="navBtnCompare" type="button"
+                    class="flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-[3px] text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] font-medium inline-flex items-center gap-1.5 transition-colors">
+                    <span>Összehasonlítás</span>
+                    <span id="navCompareBadge" class="hidden px-1.5 py-0.5 rounded-[2px] text-[10px] leading-none bg-[#D6D0C4]/80 dark:bg-[#292C32] text-[#141413] dark:text-[#ECE9E2] tabular-nums">0</span>
+                </button>
+                <button id="navBtnSettings" type="button"
+                    class="flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-[3px] text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] font-medium transition-colors">
+                    Beállítások
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- 1. OLDAL: KALKULÁTOR -->
+    <div id="pageCalc">
+        <!-- Mentett számítások fülei és műveletek -->
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#D6D0C4] dark:border-[#292C32]">
+                <div id="calcTabsList" role="tablist" aria-label="Számítások"
+                    class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 min-w-0 max-w-full flex-1">
+                    <!-- JavaScript tölti fel -->
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0 ml-auto">
+                    <button id="btnRenameTab" type="button"
+                        class="hidden h-8 px-2.5 rounded-[3px] border border-[#D6D0C4] dark:border-[#292C32] bg-[#FAF8F4] dark:bg-[#16181B] font-mono text-[11px] font-medium text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] transition-colors">
+                        Átnevezés
+                    </button>
+                    <button id="btnDeleteTab" type="button"
+                        class="hidden h-8 px-2.5 rounded-[3px] border border-[#D6D0C4] dark:border-[#292C32] bg-[#FAF8F4] dark:bg-[#16181B] font-mono text-[11px] font-medium text-[#B84324] dark:text-[#DE613E] hover:border-[#B84324] dark:hover:border-[#DE613E] transition-colors">
+                        Törlés
+                    </button>
+                    <button id="btnResetCalc" type="button" title="Jelenlegi számítás visszaállítása az alapértékekre"
+                        class="h-8 px-2.5 rounded-[3px] border border-[#D6D0C4] dark:border-[#292C32] bg-[#FAF8F4] dark:bg-[#16181B] font-mono text-[11px] font-medium text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] transition-colors">
+                        ↺ Alapértékek
+                    </button>
+                    <button id="btnSaveCalc" type="button"
+                        class="h-8 px-3 rounded-[3px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] font-mono text-[11px] font-medium hover:opacity-90 transition-opacity">
+                        + Mentés
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fő elrendezés: beviteli mezők (bal) és eredmények (jobb) -->
+        <main class="max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-14 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+        <!-- BAL OSZLOP: PARAMÉTEREK -->
+        <section class="lg:col-span-5 bg-[#FAF8F4] dark:bg-[#16181B] border border-[#D6D0C4] dark:border-[#292C32] rounded-[4px] divide-y divide-[#D6D0C4] dark:divide-[#292C32]">
+
+            <!-- Ingatlan és önrész -->
+            <div class="p-4 sm:p-5 space-y-3.5">
+                <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-[#141413] dark:text-[#ECE9E2]">Ingatlan és önrész</h2>
+
+                <!-- Teljes vételár -->
+                <div>
+                    <label for="inputPrice" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Teljes vételár</label>
+                    <div class="relative flex items-center">
+                        <input id="inputPrice" type="text" inputmode="decimal" value="40"
+                            class="w-full h-10 pl-3 pr-12 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E] transition-colors">
+                        <span class="absolute right-3 font-mono text-[11px] text-[#858075] pointer-events-none">M Ft</span>
+                    </div>
+                </div>
+
+                <!-- Vásárlás utáni érték és Éves értéknövekedés -->
+                <div class="grid grid-cols-12 gap-3">
+                    <div class="col-span-7">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="inputValueAfter" class="text-xs text-[#57544D] dark:text-[#9E9B93]">Vásárlás utáni érték</label>
+                            <button id="btnSyncValueAfter" type="button" title="Visszaállítás a vételárra"
+                                class="hidden cursor-pointer font-mono text-[11px] text-[#B84324] dark:text-[#DE613E] hover:underline">
+                                ↺ vételár
+                            </button>
+                        </div>
+                        <div class="relative flex items-center">
+                            <input id="inputValueAfter" type="text" inputmode="decimal" value="40"
+                                class="w-full h-10 pl-3 pr-12 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E] transition-colors">
+                            <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">M Ft</span>
+                        </div>
+                    </div>
+                    <div class="col-span-5">
+                        <label for="inputAppreciation" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Értéknövekedés</label>
+                        <div class="relative flex items-center">
+                            <input id="inputAppreciation" type="text" inputmode="decimal" value="3"
+                                class="w-full h-10 pl-3 pr-11 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E] transition-colors">
+                            <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%/év</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Önrész (% vagy M Ft + 20% gyorsgomb + fix párérték) -->
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label for="inputDown" class="text-xs text-[#57544D] dark:text-[#9E9B93]">Önrész</label>
+                        <div class="flex items-center gap-1.5">
+                            <button id="btnDown20" type="button"
+                                class="cursor-pointer px-2 py-0.5 rounded-[3px] font-mono text-[11px] font-medium border border-[#B84324] bg-[#B84324] text-[#FAF8F4] dark:border-[#DE613E] dark:bg-[#DE613E] dark:text-[#111214] transition-colors">
+                                20%
+                            </button>
+                            <button id="btnSwitchDownMode" type="button" aria-label="Önrész egység váltása"
+                                class="cursor-pointer inline-flex items-center p-0.5 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-[11px]">
+                                <span id="pillDownPct" class="px-1.5 py-0.5 rounded-[2px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] transition-colors">%</span>
+                                <span id="pillDownMft" class="px-1.5 py-0.5 rounded-[2px] text-[#57544D] dark:text-[#9E9B93] transition-colors">M Ft</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-12 items-center border border-[#D6D0C4] dark:border-[#292C32] rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] focus-within:border-[#B84324] dark:focus-within:border-[#DE613E] transition-colors">
+                        <div class="col-span-7 relative flex items-center border-r border-[#D6D0C4] dark:border-[#292C32]">
+                            <input id="inputDown" type="text" inputmode="decimal" value="20"
+                                class="w-full h-10 pl-3 pr-11 bg-transparent font-mono text-sm font-medium tabular-nums focus:outline-none">
+                            <span id="unitDown" class="absolute right-2.5 font-mono text-[11px] text-[#858075] dark:text-[#6D6B64] pointer-events-none">%</span>
+                        </div>
+                        <div id="textDownAlt" class="col-span-5 px-3 text-right font-mono text-xs font-medium text-[#57544D] dark:text-[#9E9B93] tabular-nums">
+                            8,00 M Ft
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Induló költségek (lenyitható) -->
+            <div>
+                <button id="btnToggleUpfront" type="button" aria-expanded="false"
+                    class="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#ECE8DF]/50 dark:hover:bg-[#1E2025]/60 transition-colors">
+                    <span class="text-xs font-semibold uppercase tracking-[0.06em] text-[#141413] dark:text-[#ECE9E2]">Induló költségek</span>
+                    <div class="flex items-center gap-2">
+                        <span id="badgeUpfrontSum" class="font-mono text-xs font-medium text-[#57544D] dark:text-[#9E9B93] tabular-nums">1,96 M Ft</span>
+                        <svg id="chevronUpfront" class="w-3.5 h-3.5 text-[#858075] transition-transform duration-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </div>
+                </button>
+
+                <div id="panelUpfront" class="collapse-grid">
+                    <div class="collapse-inner">
+                        <div class="px-4 sm:px-5 pb-4 pt-1 border-t border-[#D6D0C4]/70 dark:border-[#292C32] divide-y divide-[#D6D0C4]/60 dark:divide-[#292C32]/80">
+                            <!-- Illeték -->
+                            <div class="py-2.5 flex items-center justify-between gap-3">
+                                <div class="flex flex-col">
+                                    <label for="inputDutyPct" class="text-xs text-[#141413] dark:text-[#ECE9E2]">Vagyonszerzési illeték</label>
+                                    <span id="textDutyFt" class="font-mono text-[11px] text-[#858075] dark:text-[#6D6B64] tabular-nums">1,60 M Ft</span>
+                                </div>
+                                <div class="relative w-28 flex items-center">
+                                    <input id="inputDutyPct" type="text" inputmode="decimal" value="4"
+                                        class="w-full h-9 pl-2.5 pr-7 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-xs font-medium text-right tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                                    <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%</span>
+                                </div>
+                            </div>
+
+                            <!-- Ügyvédi díj -->
+                            <div class="py-2.5 flex items-center justify-between gap-3">
+                                <div class="flex flex-col">
+                                    <label for="inputLawyerPct" class="text-xs text-[#141413] dark:text-[#ECE9E2]">Ügyvédi díj</label>
+                                    <span id="textLawyerFt" class="font-mono text-[11px] text-[#858075] dark:text-[#6D6B64] tabular-nums">200 eFt</span>
+                                </div>
+                                <div class="relative w-28 flex items-center">
+                                    <input id="inputLawyerPct" type="text" inputmode="decimal" value="0,5"
+                                        class="w-full h-9 pl-2.5 pr-7 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-xs font-medium text-right tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                                    <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%</span>
+                                </div>
+                            </div>
+
+                            <!-- Közjegyző -->
+                            <div class="py-2.5 flex items-center justify-between gap-3">
+                                <div class="flex flex-col items-start">
+                                    <button id="btnNotaryInfo" type="button" aria-haspopup="dialog" aria-label="Közjegyzői díj számítása és beállítása"
+                                        class="group inline-flex items-center gap-1.5 text-left focus:outline-none">
+                                        <span class="text-xs text-[#141413] dark:text-[#ECE9E2] group-hover:text-[#B84324] dark:group-hover:text-[#DE613E] transition-colors">Közjegyzői díj</span>
+                                        <span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full border border-[#B9B2A5] dark:border-[#3A3E47] font-mono text-[10px] font-semibold leading-none text-[#57544D] dark:text-[#9E9B93] group-hover:border-[#B84324] group-hover:text-[#B84324] dark:group-hover:border-[#DE613E] dark:group-hover:text-[#DE613E] transition-colors">
+                                            i
+                                        </span>
+                                    </button>
+                                    <div class="flex items-center gap-1 font-mono text-[11px] leading-tight mt-0.5">
+                                        <button id="textNotaryMeta" type="button"
+                                            class="text-[#858075] dark:text-[#6D6B64] hover:text-[#141413] dark:hover:text-[#ECE9E2] transition-colors">Hitel alapján</button>
+                                        <button id="btnResetNotaryAuto" type="button"
+                                            class="hidden font-medium text-[#B84324] dark:text-[#DE613E] hover:underline">
+                                            · ↺ automatikus
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="relative w-28 flex items-center">
+                                    <input id="inputNotary" type="text" inputmode="decimal" value="90,8" aria-label="Közjegyzői díj"
+                                        class="w-full h-9 pl-2.5 pr-9 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-xs font-medium text-right tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                                    <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">eFt</span>
+                                </div>
+                            </div>
+
+                            <!-- Banki és földhivatali díjak -->
+                            <div class="py-2.5 flex items-center justify-between gap-3">
+                                <label for="inputBankLand" class="text-xs text-[#141413] dark:text-[#ECE9E2]">Banki, földhivatali díj</label>
+                                <div class="relative w-28 flex items-center">
+                                    <input id="inputBankLand" type="text" inputmode="decimal" value="66"
+                                        class="w-full h-9 pl-2.5 pr-9 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-xs font-medium text-right tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                                    <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">eFt</span>
+                                </div>
+                            </div>
+
+                            <!-- Felújítás és egyéb induló költségek -->
+                            <div class="py-2.5 flex items-center justify-between gap-3">
+                                <label for="inputReno" class="text-xs text-[#141413] dark:text-[#ECE9E2]">Felújítás és egyéb</label>
+                                <div class="relative w-28 flex items-center">
+                                    <input id="inputReno" type="text" inputmode="decimal" value="0"
+                                        class="w-full h-9 pl-2.5 pr-11 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-xs font-medium text-right tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                                    <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">M Ft</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lakáshitel -->
+            <div class="p-4 sm:p-5 space-y-3.5">
+                <div class="flex items-baseline justify-between gap-2">
+                    <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-[#141413] dark:text-[#ECE9E2]">Lakáshitel</h2>
+                    <span id="badgeLoanAmount" class="font-mono text-xs text-[#57544D] dark:text-[#9E9B93] tabular-nums">32,00 M Ft</span>
+                </div>
+
+                <div class="grid grid-cols-12 gap-3">
+                    <div class="col-span-7">
+                        <label for="inputRate" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Éves kamat</label>
+                        <div class="relative flex items-center">
+                            <input id="inputRate" type="text" inputmode="decimal" value="5,5"
+                                class="w-full h-10 pl-3 pr-8 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E] transition-colors">
+                            <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%</span>
+                        </div>
+                    </div>
+                    <div class="col-span-5">
+                        <label for="inputTerm" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Futamidő</label>
+                        <div class="relative flex items-center">
+                            <input id="inputTerm" type="text" inputmode="numeric" value="30"
+                                class="w-full h-10 pl-3 pr-8 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E] transition-colors">
+                            <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">év</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bérbeadás -->
+            <div class="p-4 sm:p-5 space-y-3.5">
+                <div class="flex items-baseline justify-between gap-2">
+                    <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-[#141413] dark:text-[#ECE9E2]">Bérbeadás</h2>
+                    <span id="badgeNetRent" class="font-mono text-xs text-[#57544D] dark:text-[#9E9B93] tabular-nums">Nettó: 168 eFt/hó</span>
+                </div>
+
+                <!-- Bérleti díj -->
+                <div>
+                    <label for="inputRent" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Bérleti díj</label>
+                    <div class="relative flex items-center">
+                        <input id="inputRent" type="text" inputmode="decimal" value="200"
+                            class="w-full h-10 pl-3 pr-16 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E] transition-colors">
+                        <span class="absolute right-3 font-mono text-[11px] text-[#858075] pointer-events-none">eFt/hó</span>
+                    </div>
+                </div>
+
+                <!-- Éves adó és Fenntartás -->
+                <div class="grid grid-cols-2 gap-3 pt-0.5">
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="inputTax" class="text-xs text-[#57544D] dark:text-[#9E9B93]">Éves adó</label>
+                            <button id="btnSwitchTaxMode" type="button"
+                                class="font-mono text-[11px] text-[#B84324] dark:text-[#DE613E] hover:underline">
+                                % ⇄ eFt
+                            </button>
+                        </div>
+                        <div class="relative flex items-center">
+                            <input id="inputTax" type="text" inputmode="decimal" value="13,5"
+                                class="w-full h-10 pl-2.5 pr-12 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-xs font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E] transition-colors">
+                            <span id="unitTax" class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%</span>
+                        </div>
+                        <div id="textTaxAlt" class="mt-1 font-mono text-[11px] text-[#858075] dark:text-[#6D6B64] tabular-nums">324 eFt/év</div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="inputOtherExp" class="text-xs text-[#57544D] dark:text-[#9E9B93]">Fenntartás</label>
+                            <button id="btnSwitchExpMode" type="button"
+                                class="font-mono text-[11px] text-[#B84324] dark:text-[#DE613E] hover:underline">
+                                hó ⇄ év
+                            </button>
+                        </div>
+                        <div class="relative flex items-center">
+                            <input id="inputOtherExp" type="text" inputmode="decimal" value="5"
+                                class="w-full h-10 pl-2.5 pr-14 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-xs font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E] transition-colors">
+                            <span id="unitOtherExp" class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">eFt/hó</span>
+                        </div>
+                        <div id="textExpAlt" class="mt-1 font-mono text-[11px] text-[#858075] dark:text-[#6D6B64] tabular-nums">60 eFt/év</div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- JOBB OSZLOP: ÖSSZESÍTŐ ÉS ÉVES KIMUTATÁS -->
+        <section class="lg:col-span-7 space-y-6">
+
+            <!-- Fő mutatók: cashflow, törlesztő, induló tőke -->
+            <div class="bg-[#FAF8F4] dark:bg-[#16181B] border border-[#D6D0C4] dark:border-[#292C32] border-t-2 border-t-[#141413] dark:border-t-[#ECE9E2] rounded-[4px] grid grid-cols-1 sm:grid-cols-12">
+
+                <!-- Havi és éves cashflow -->
+                <div class="sm:col-span-7 p-5 sm:p-6 flex flex-col justify-between border-b sm:border-b-0 sm:border-r border-[#D6D0C4] dark:border-[#292C32]">
+                    <div>
+                        <div class="font-mono text-[11px] uppercase tracking-[0.07em] text-[#57544D] dark:text-[#9E9B93]">
+                            Havi cashflow
+                        </div>
+                        <div id="outMonthlyCashflow" class="mt-3 font-mono text-3xl sm:text-[34px] font-semibold tracking-[-0.03em] leading-none tabular-nums text-[#141413] dark:text-[#ECE9E2]">
+                            −13 692 Ft
+                        </div>
+                        <div id="outCashflowFormula" class="mt-2.5 font-mono text-xs text-[#57544D] dark:text-[#9E9B93] tabular-nums">
+                            168 eFt nettó bevétel − 182 eFt törlesztő
+                        </div>
+                    </div>
+
+                    <div class="mt-5 pt-3 border-t border-[#D6D0C4]/80 dark:border-[#292C32] flex items-center justify-between">
+                        <span class="text-xs text-[#57544D] dark:text-[#9E9B93]">Éves cashflow</span>
+                        <span id="outAnnualCashflow" class="font-mono text-xs font-medium text-[#141413] dark:text-[#ECE9E2] tabular-nums">
+                            −164 eFt / év
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Törlesztő és induló tőke -->
+                <div class="sm:col-span-5 divide-y divide-[#D6D0C4] dark:divide-[#292C32] flex flex-col">
+                    <!-- Havi törlesztő -->
+                    <div class="p-4 sm:p-5 flex-1 flex flex-col justify-between">
+                        <span class="font-mono text-[11px] uppercase tracking-[0.07em] text-[#57544D] dark:text-[#9E9B93]">
+                            Havi törlesztő
+                        </span>
+                        <div id="outMonthlyPayment" class="mt-2 font-mono text-xl font-semibold tracking-[-0.02em] tabular-nums text-[#141413] dark:text-[#ECE9E2]">
+                            181 692 Ft
+                        </div>
+                        <div id="outTotalRepaid" class="mt-1 font-mono text-[11px] text-[#858075] dark:text-[#6D6B64] tabular-nums">
+                            Teljes visszafizetés: 65,41 M Ft
+                        </div>
+                    </div>
+
+                    <!-- Induló tőke (illeték nélkül kapcsolóval) -->
+                    <div class="p-4 sm:p-5 flex-1 flex flex-col justify-between">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-mono text-[11px] uppercase tracking-[0.07em] text-[#57544D] dark:text-[#9E9B93]">
+                                Induló tőke
+                            </span>
+                            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                                <input id="chkExcludeDuty" type="checkbox" class="sr-only peer">
+                                <span class="px-1.5 py-0.5 rounded-[2px] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-[10px] text-[#57544D] dark:text-[#9E9B93] peer-checked:border-[#B84324] peer-checked:bg-[#B84324] peer-checked:text-[#FAF8F4] dark:peer-checked:border-[#DE613E] dark:peer-checked:bg-[#DE613E] dark:peer-checked:text-[#111214] transition-colors">
+                                    Illeték nélkül
+                                </span>
+                            </label>
+                        </div>
+                        <div id="outInitialCapital" class="mt-2 font-mono text-xl font-semibold tracking-[-0.02em] tabular-nums text-[#141413] dark:text-[#ECE9E2]">
+                            9,96 M Ft
+                        </div>
+                        <div id="outInitialBreakdown" class="mt-1 font-mono text-[11px] text-[#858075] dark:text-[#6D6B64] tabular-nums">
+                            8,00 M Ft önrész + 1,96 M Ft költség
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Éves kimutatás (grafikon és táblázat) -->
+            <div class="bg-[#FAF8F4] dark:bg-[#16181B] border border-[#D6D0C4] dark:border-[#292C32] rounded-[4px] overflow-hidden">
+                <div class="px-4 sm:px-5 py-3.5 border-b border-[#D6D0C4] dark:border-[#292C32] flex flex-wrap items-center justify-between gap-3">
+                    <h2 class="font-display text-lg font-medium tracking-[-0.02em] leading-tight text-[#141413] dark:text-[#ECE9E2]">
+                        Éves kimutatás
+                    </h2>
+
+                    <div class="flex items-center gap-2 ml-auto">
+                        <!-- Nézetváltó: Vagyon (Ft) vs. Hozam (%) -->
+                        <div class="inline-flex items-center p-0.5 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-[11px]" role="tablist" aria-label="Grafikon nézet">
+                            <button id="btnChartWealth" type="button" role="tab" aria-selected="true"
+                                class="px-2.5 py-1 rounded-[2px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] font-medium transition-colors">
+                                Vagyon
+                            </button>
+                            <button id="btnChartRoi" type="button" role="tab" aria-selected="false"
+                                class="px-2.5 py-1 rounded-[2px] text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] font-medium transition-colors">
+                                Hozam %
+                            </button>
+                        </div>
+
+                        <!-- Időtáv léptető -->
+                        <div class="inline-flex items-center rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32]">
+                            <button id="btnHorizonMinus" type="button" aria-label="Rövidebb időtáv"
+                                class="w-8 h-7 flex items-center justify-center font-mono text-sm text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] hover:bg-[#FAF8F4] dark:hover:bg-[#16181B] disabled:opacity-35 disabled:pointer-events-none transition-colors">
+                                −
+                            </button>
+                            <span id="textHorizonYears" class="px-2.5 font-mono text-xs font-medium tabular-nums text-[#141413] dark:text-[#ECE9E2] border-x border-[#D6D0C4] dark:border-[#292C32] leading-7">
+                                30 év
+                            </span>
+                            <button id="btnHorizonPlus" type="button" aria-label="Hosszabb időtáv"
+                                class="w-8 h-7 flex items-center justify-center font-mono text-sm text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] hover:bg-[#FAF8F4] dark:hover:bg-[#16181B] disabled:opacity-35 disabled:pointer-events-none transition-colors">
+                                +
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Grafikon és jelmagyarázat -->
+                <div class="px-4 sm:px-5 pt-3 pb-3.5 border-b border-[#D6D0C4] dark:border-[#292C32]">
+                    <div id="chartReadout" class="min-h-[44px] sm:min-h-[24px] flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 font-mono text-[11px] tabular-nums">
+                        <!-- JavaScript frissíti az aktív év értékeivel -->
+                    </div>
+                    <div id="chartContainer" class="mt-1.5 w-full select-none cursor-crosshair" style="touch-action: pan-y;">
+                        <svg id="roiChartSvg" class="block w-full overflow-visible" role="img" aria-label="Vagyon és hozam időbeli alakulása"></svg>
+                    </div>
+                </div>
+
+                <!-- Éves táblázat -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-[#D6D0C4] dark:border-[#292C32] bg-[#ECE8DF]/55 dark:bg-[#1E2025]/70 font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.06em] text-[#57544D] dark:text-[#9E9B93]">
+                                <th class="py-2.5 pl-3.5 pr-2 font-medium">Év</th>
+                                <th class="py-2.5 px-2 text-right font-medium">Kivett vagyon</th>
+                                <th class="py-2.5 px-2 text-right font-medium">Keresett pénz</th>
+                                <th class="py-2.5 pl-2 pr-3.5 text-right font-medium">Éves hozam</th>
+                            </tr>
+                        </thead>
+                        <tbody id="roiTableBody" class="divide-y divide-[#D6D0C4]/70 dark:divide-[#292C32] tabular-nums">
+                            <!-- JavaScript tölti fel dinamikusan -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </section>
+    </main>
+    </div>
+
+    <!-- 2. OLDAL: ÖSSZEHASONLÍTÁS (JELENLEGI ÉS MENTETT SZÁMÍTÁSOK) -->
+    <section id="pageCompare" class="hidden max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-14 space-y-5">
+        <!-- Üres állapot sáv, ha még nincs mentett számítás -->
+        <div id="compareEmptyHint" class="hidden px-4 py-3 rounded-[4px] bg-[#FAF8F4] dark:bg-[#16181B] border border-dashed border-[#B9B2A5] dark:border-[#3A3E47] flex flex-wrap items-center justify-between gap-3">
+            <span class="text-xs text-[#57544D] dark:text-[#9E9B93]">
+                Még nincs külön mentett számítás — mentsd el a jelenlegit, majd módosítsd az értékeket az összevetéshez.
+            </span>
+            <button id="btnCompareSaveCurrent" type="button"
+                class="cursor-pointer h-8 px-3 rounded-[3px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] font-mono text-[11px] font-medium hover:opacity-90 transition-opacity">
+                + Jelenlegi mentése
+            </button>
+        </div>
+
+        <!-- Összehasonlító grafikon és szűrő kártya -->
+        <div class="bg-[#FAF8F4] dark:bg-[#16181B] border border-[#D6D0C4] dark:border-[#292C32] border-t-2 border-t-[#141413] dark:border-t-[#ECE9E2] rounded-[4px] overflow-hidden">
+            <!-- Fejléc: Számítás-kapcsolók, mutatóválasztó és közös időtáv -->
+            <div class="px-4 sm:px-5 py-3.5 border-b border-[#D6D0C4] dark:border-[#292C32] flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div id="comparePillsList" class="flex flex-wrap items-center gap-1.5">
+                    <!-- JavaScript tölti fel a választható számítás-chipekkel -->
+                </div>
+
+                <div class="flex items-center justify-between md:justify-end gap-2 shrink-0">
+                    <div class="inline-flex items-center p-0.5 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-[11px]" role="tablist">
+                        <button id="btnCmpModeWealth" type="button" role="tab" aria-selected="true"
+                            class="cursor-pointer px-2.5 py-1 rounded-[2px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] font-medium transition-colors">
+                            Vagyon
+                        </button>
+                        <button id="btnCmpModeProfit" type="button" role="tab" aria-selected="false"
+                            class="cursor-pointer px-2.5 py-1 rounded-[2px] text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] font-medium transition-colors">
+                            Haszon
+                        </button>
+                        <button id="btnCmpModeRoi" type="button" role="tab" aria-selected="false"
+                            class="cursor-pointer px-2.5 py-1 rounded-[2px] text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] font-medium transition-colors">
+                            Hozam %
+                        </button>
+                    </div>
+
+                    <div class="inline-flex items-center rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32]">
+                        <button id="btnCmpHorizonMinus" type="button" aria-label="Rövidebb időtáv"
+                            class="w-8 h-7 flex items-center justify-center font-mono text-sm text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] hover:bg-[#FAF8F4] dark:hover:bg-[#16181B] disabled:opacity-35 disabled:pointer-events-none transition-colors">
+                            −
+                        </button>
+                        <span id="textCmpHorizonYears" class="px-2.5 font-mono text-xs font-medium tabular-nums text-[#141413] dark:text-[#ECE9E2] border-x border-[#D6D0C4] dark:border-[#292C32] leading-7">
+                            30 év
+                        </span>
+                        <button id="btnCmpHorizonPlus" type="button" aria-label="Hosszabb időtáv"
+                            class="w-8 h-7 flex items-center justify-center font-mono text-sm text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] hover:bg-[#FAF8F4] dark:hover:bg-[#16181B] disabled:opacity-35 disabled:pointer-events-none transition-colors">
+                            +
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Többgörbés összehasonlító grafikon -->
+            <div class="px-4 sm:px-5 pt-3 pb-3.5 border-b border-[#D6D0C4] dark:border-[#292C32]">
+                <div id="compareChartReadout" class="min-h-[20px] flex flex-wrap items-center gap-x-3.5 gap-y-1 font-mono text-[11px] tabular-nums">
+                    <!-- JavaScript frissíti -->
+                </div>
+                <div id="compareChartContainer" class="mt-1.5 w-full select-none cursor-crosshair" style="touch-action: pan-y;">
+                    <svg id="compareChartSvg" class="block w-full overflow-visible" role="img" aria-label="Számítások összehasonlító grafikonja"></svg>
+                </div>
+            </div>
+
+            <!-- Részletes mutató-összehasonlító táblázat -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead id="compareTableHead"></thead>
+                    <tbody id="compareTableBody" class="divide-y divide-[#D6D0C4]/70 dark:divide-[#292C32] tabular-nums"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- 3. OLDAL: BEÁLLÍTÁSOK (TÉMA ÉS ALAPÉRTELMEZETT ÉRTÉKEK) -->
+    <section id="pageSettings" class="hidden max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-14 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        <!-- Téma -->
+        <div class="lg:col-span-4 bg-[#FAF8F4] dark:bg-[#16181B] border border-[#D6D0C4] dark:border-[#292C32] rounded-[4px] p-4 sm:p-5 space-y-3.5">
+            <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-[#141413] dark:text-[#ECE9E2]">
+                Megjelenés
+            </h2>
+            <div class="grid grid-cols-3 p-0.5 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-xs" role="radiogroup" aria-label="Téma">
+                <button id="btnThemeSystem" type="button" role="radio" data-theme-val="system"
+                    class="py-2 rounded-[2px] font-medium transition-colors">
+                    Rendszer
+                </button>
+                <button id="btnThemeLight" type="button" role="radio" data-theme-val="light"
+                    class="py-2 rounded-[2px] font-medium transition-colors">
+                    Világos
+                </button>
+                <button id="btnThemeDark" type="button" role="radio" data-theme-val="dark"
+                    class="py-2 rounded-[2px] font-medium transition-colors">
+                    Sötét
+                </button>
+            </div>
+        </div>
+
+        <!-- Alapértelmezett értékek -->
+        <form id="settingsDefaultsForm" class="lg:col-span-8 bg-[#FAF8F4] dark:bg-[#16181B] border border-[#D6D0C4] dark:border-[#292C32] rounded-[4px] divide-y divide-[#D6D0C4] dark:divide-[#292C32]">
+            <div class="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-xs font-semibold uppercase tracking-[0.06em] text-[#141413] dark:text-[#ECE9E2]">
+                    Alapértelmezett értékek
+                </h2>
+                <span id="settingsSavedNotice" class="font-mono text-xs text-[#1F6E43] dark:text-[#4CC38A] opacity-0 transition-opacity">
+                    ✓ Alapértékek mentve
+                </span>
+            </div>
+
+            <!-- Ingatlan és önrész -->
+            <div class="p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                <div class="col-span-2 sm:col-span-1">
+                    <label for="defPrice" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Teljes vételár</label>
+                    <div class="relative flex items-center">
+                        <input id="defPrice" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-12 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">M Ft</span>
+                    </div>
+                </div>
+                <div>
+                    <label for="defAppreciation" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Értéknövekedés</label>
+                    <div class="relative flex items-center">
+                        <input id="defAppreciation" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-12 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%/év</span>
+                    </div>
+                </div>
+                <div>
+                    <label for="defDownPct" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Önrész</label>
+                    <div class="relative flex items-center">
+                        <input id="defDownPct" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-9 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Hitel és bérbeadás -->
+            <div class="p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                <div>
+                    <label for="defRate" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Éves kamat</label>
+                    <div class="relative flex items-center">
+                        <input id="defRate" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-8 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%</span>
+                    </div>
+                </div>
+                <div>
+                    <label for="defTerm" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Futamidő</label>
+                    <div class="relative flex items-center">
+                        <input id="defTerm" type="text" inputmode="numeric"
+                            class="w-full h-10 pl-3 pr-8 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">év</span>
+                    </div>
+                </div>
+                <div>
+                    <label for="defRent" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Bérleti díj</label>
+                    <div class="relative flex items-center">
+                        <input id="defRent" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-14 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">eFt/hó</span>
+                    </div>
+                </div>
+                <div>
+                    <label for="defTaxPct" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Éves adó</label>
+                    <div class="relative flex items-center">
+                        <input id="defTaxPct" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-8 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%</span>
+                    </div>
+                </div>
+                <div>
+                    <label for="defExpMonth" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Fenntartás</label>
+                    <div class="relative flex items-center">
+                        <input id="defExpMonth" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-14 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">eFt/hó</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Induló költségek és állampapír -->
+            <div class="p-4 sm:p-5 grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                <div>
+                    <label for="defDutyPct" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Illeték</label>
+                    <div class="relative flex items-center">
+                        <input id="defDutyPct" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-8 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%</span>
+                    </div>
+                </div>
+                <div>
+                    <label for="defLawyerPct" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Ügyvédi díj</label>
+                    <div class="relative flex items-center">
+                        <input id="defLawyerPct" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-8 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%</span>
+                    </div>
+                </div>
+                <div>
+                    <label for="defBankLand" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Banki, földhivatali díj</label>
+                    <div class="relative flex items-center">
+                        <input id="defBankLand" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-10 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">eFt</span>
+                    </div>
+                </div>
+                <div>
+                    <label for="defReno" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Felújítás és egyéb</label>
+                    <div class="relative flex items-center">
+                        <input id="defReno" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-11 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">M Ft</span>
+                    </div>
+                </div>
+                <div>
+                    <label for="defBondRate" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">Állampapír hozam</label>
+                    <div class="relative flex items-center">
+                        <input id="defBondRate" type="text" inputmode="decimal"
+                            class="w-full h-10 pl-3 pr-12 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E]">
+                        <span class="absolute right-2.5 font-mono text-[11px] text-[#858075] pointer-events-none">%/év</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mentés / Gyári visszaállítás -->
+            <div class="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-[#ECE8DF]/40 dark:bg-[#1E2025]/45">
+                <button id="btnResetFactoryDefaults" type="button"
+                    class="cursor-pointer h-9 px-3 rounded-[3px] border border-[#D6D0C4] dark:border-[#292C32] bg-[#FAF8F4] dark:bg-[#16181B] font-mono text-xs font-medium text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] transition-colors">
+                    ↺ Gyári alapértékek
+                </button>
+                <button id="btnSaveDefaults" type="submit"
+                    class="cursor-pointer h-9 px-4 rounded-[3px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] font-mono text-xs font-medium hover:opacity-90 transition-opacity">
+                    Alapértékek mentése
+                </button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Számítás mentése / átnevezése modál -->
+    <div id="saveCalcModal" role="dialog" aria-modal="true" aria-labelledby="saveCalcModalTitle"
+        class="hidden fixed inset-0 z-50 overflow-y-auto bg-black/45 backdrop-blur-[1px]">
+        <div class="min-h-full flex items-end sm:items-center justify-center p-3 sm:p-4">
+            <div data-modal-card class="w-full max-w-xs bg-[#FAF8F4] dark:bg-[#16181B] border border-[#D6D0C4] dark:border-[#292C32] rounded-[4px] shadow-xl overflow-hidden">
+                <div class="px-4 py-3 border-b border-[#D6D0C4] dark:border-[#292C32] flex items-center justify-between">
+                    <h3 id="saveCalcModalTitle" class="font-display text-base font-medium tracking-[-0.01em] text-[#141413] dark:text-[#ECE9E2]">
+                        Számítás mentése
+                    </h3>
+                    <button id="btnSaveCalcClose" type="button" aria-label="Bezárás"
+                        class="cursor-pointer w-7 h-7 flex items-center justify-center rounded-[3px] font-mono text-xs text-[#858075] hover:text-[#141413] dark:hover:text-[#ECE9E2] hover:bg-[#ECE8DF] dark:hover:bg-[#1E2025] transition-colors">
+                        ✕
+                    </button>
+                </div>
+                <form id="saveCalcForm" class="p-4 space-y-4">
+                    <div>
+                        <label for="inputCalcName" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">
+                            Elnevezés
+                        </label>
+                        <input id="inputCalcName" type="text" maxlength="40" placeholder="pl. XIII. ker. 42 m²"
+                            class="w-full h-10 px-3 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] text-sm font-medium focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E] transition-colors">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button id="btnSaveCalcCancel" type="button"
+                            class="cursor-pointer h-9 px-3 rounded-[3px] border border-[#D6D0C4] dark:border-[#292C32] bg-[#ECE8DF]/70 dark:bg-[#1E2025] font-mono text-xs font-medium text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] transition-colors">
+                            Mégse
+                        </button>
+                        <button type="submit"
+                            class="cursor-pointer h-9 px-3 rounded-[3px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] font-mono text-xs font-medium hover:opacity-90 transition-opacity">
+                            Mentés
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Állampapír referencia beállító modál -->
+    <div id="bondModal" role="dialog" aria-modal="true" aria-labelledby="bondModalTitle"
+        class="hidden fixed inset-0 z-50 overflow-y-auto bg-black/45 backdrop-blur-[1px]">
+        <div class="min-h-full flex items-end sm:items-center justify-center p-3 sm:p-4">
+            <div data-modal-card class="w-full max-w-xs bg-[#FAF8F4] dark:bg-[#16181B] border border-[#D6D0C4] dark:border-[#292C32] rounded-[4px] shadow-xl overflow-hidden">
+                <div class="px-4 py-3 border-b border-[#D6D0C4] dark:border-[#292C32] flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 border-t-2 border-dashed" style="border-color:var(--chart-bond)"></span>
+                        <h3 id="bondModalTitle" class="font-display text-base font-medium tracking-[-0.01em] text-[#141413] dark:text-[#ECE9E2]">
+                            Állampapír
+                        </h3>
+                    </div>
+                    <button id="btnBondClose" type="button" aria-label="Bezárás"
+                        class="cursor-pointer w-7 h-7 flex items-center justify-center rounded-[3px] font-mono text-xs text-[#858075] hover:text-[#141413] dark:hover:text-[#ECE9E2] hover:bg-[#ECE8DF] dark:hover:bg-[#1E2025] transition-colors">
+                        ✕
+                    </button>
+                </div>
+
+                <form id="bondModalForm" class="p-4 space-y-4">
+                    <!-- Különálló megjelenítés kapcsoló -->
+                    <div class="flex items-center justify-between gap-3 pb-3 border-b border-[#D6D0C4]/70 dark:border-[#292C32]">
+                        <span id="bondToggleLabel" class="text-xs font-medium text-[#141413] dark:text-[#ECE9E2]">
+                            Megjelenítés a grafikonon
+                        </span>
+                        <button id="btnBondToggle" type="button" role="switch" aria-checked="true" aria-labelledby="bondToggleLabel"
+                            class="cursor-pointer relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-[#235B8C] dark:bg-[#68A8DE] transition-colors focus:outline-none">
+                            <span id="bondToggleKnob"
+                                class="pointer-events-none inline-block h-4 w-4 translate-x-6 transform rounded-full bg-[#FAF8F4] dark:bg-[#111214] transition-transform"></span>
+                        </button>
+                    </div>
+
+                    <!-- Éves hozam mező -->
+                    <div id="bondRateGroup" class="transition-opacity">
+                        <label for="inputBondRate" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">
+                            Éves hozam
+                        </label>
+                        <div class="relative flex items-center">
+                            <input id="inputBondRate" type="text" inputmode="decimal" value="5,5"
+                                class="w-full h-10 pl-3 pr-14 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#235B8C] dark:focus:border-[#68A8DE] transition-colors">
+                            <span class="absolute right-3 font-mono text-xs text-[#858075] dark:text-[#6D6B64] pointer-events-none">%/év</span>
+                        </div>
+                    </div>
+
+                    <!-- Állandó Mégse / Mentés műveleti gombok -->
+                    <div class="grid grid-cols-2 gap-2.5 pt-1">
+                        <button id="btnBondCancel" type="button"
+                            class="cursor-pointer h-9 px-3 rounded-[3px] border border-[#D6D0C4] dark:border-[#292C32] bg-[#ECE8DF]/70 dark:bg-[#1E2025] font-mono text-xs font-medium text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] transition-colors">
+                            Mégse
+                        </button>
+                        <button id="btnBondSubmit" type="submit"
+                            class="cursor-pointer h-9 px-3 rounded-[3px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] font-mono text-xs font-medium hover:opacity-90 transition-opacity">
+                            Mentés
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Közjegyzői díj számítás és módválasztó modál -->
+    <div id="notaryModal" role="dialog" aria-modal="true" aria-labelledby="notaryModalTitle"
+        class="hidden fixed inset-0 z-50 overflow-y-auto bg-black/45 backdrop-blur-[1px]">
+        <div class="min-h-full flex items-end sm:items-center justify-center p-3 sm:p-4">
+            <div data-modal-card class="w-full max-w-sm bg-[#FAF8F4] dark:bg-[#16181B] border border-[#D6D0C4] dark:border-[#292C32] rounded-[4px] shadow-xl overflow-hidden">
+                <div class="px-4 py-3 border-b border-[#D6D0C4] dark:border-[#292C32] flex items-center justify-between">
+                    <h3 id="notaryModalTitle" class="font-display text-base font-medium tracking-[-0.01em] text-[#141413] dark:text-[#ECE9E2]">
+                        Közjegyzői díj
+                    </h3>
+                    <button id="btnNotaryClose" type="button" aria-label="Bezárás"
+                        class="cursor-pointer w-7 h-7 flex items-center justify-center rounded-[3px] font-mono text-xs text-[#858075] hover:text-[#141413] dark:hover:text-[#ECE9E2] hover:bg-[#ECE8DF] dark:hover:bg-[#1E2025] transition-colors">
+                        ✕
+                    </button>
+                </div>
+
+                <form id="notaryModalForm" class="p-4 space-y-3.5">
+                    <!-- Módválasztó: Hitel alapján vs. Fix összeg -->
+                    <div class="grid grid-cols-2 p-0.5 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-xs" role="tablist">
+                        <button id="btnNotaryModeAuto" type="button" role="tab" aria-selected="true"
+                            class="cursor-pointer py-1.5 rounded-[2px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] font-medium transition-colors">
+                            Hitel alapján
+                        </button>
+                        <button id="btnNotaryModeFixed" type="button" role="tab" aria-selected="false"
+                            class="cursor-pointer py-1.5 rounded-[2px] text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] font-medium transition-colors">
+                            Fix összeg
+                        </button>
+                    </div>
+
+                    <!-- Fix összeg beviteli mező (csak Fix módban aktív) -->
+                    <div id="notaryFixedInputGroup" class="hidden">
+                        <label for="inputNotaryModalFixed" class="block text-xs text-[#57544D] dark:text-[#9E9B93] mb-1.5">
+                            Fix közjegyzői díj
+                        </label>
+                        <div class="relative flex items-center">
+                            <input id="inputNotaryModalFixed" type="text" inputmode="decimal" value="90,8"
+                                class="w-full h-10 pl-3 pr-12 rounded-[3px] bg-[#ECE8DF] dark:bg-[#1E2025] border border-[#D6D0C4] dark:border-[#292C32] font-mono text-sm font-medium tabular-nums focus:outline-none focus:border-[#B84324] dark:focus:border-[#DE613E] transition-colors">
+                            <span class="absolute right-3 font-mono text-xs text-[#858075] dark:text-[#6D6B64] pointer-events-none">eFt</span>
+                        </div>
+                    </div>
+
+                    <!-- Jogszabályi számítási levezetés az aktuális hitelösszegre -->
+                    <div id="notaryBreakdownBox" class="p-3 rounded-[3px] bg-[#ECE8DF]/55 dark:bg-[#1E2025]/70 border border-[#D6D0C4] dark:border-[#292C32] space-y-2 transition-opacity">
+                        <div class="flex items-baseline justify-between gap-2">
+                            <span class="text-[11px] font-medium text-[#141413] dark:text-[#ECE9E2]">22/2018. IM rendelet</span>
+                            <span id="notaryModalLoanLabel" class="font-mono text-[11px] text-[#57544D] dark:text-[#9E9B93] tabular-nums">32,00 M Ft hitel</span>
+                        </div>
+                        <p class="text-[11px] leading-snug text-[#57544D] dark:text-[#9E9B93]">
+                            Lakáscélú egyoldalú okirat · 10 oldal, 2 kiadmány (0% ÁFA).
+                        </p>
+                        <div class="pt-1.5 border-t border-[#D6D0C4]/80 dark:border-[#292C32] space-y-1 font-mono text-[11px] tabular-nums">
+                            <div class="flex justify-between text-[#57544D] dark:text-[#9E9B93]">
+                                <span>Okirati munkadíj (30%)</span>
+                                <span id="notaryOutDeedWork">43 500 Ft</span>
+                            </div>
+                            <div class="flex justify-between text-[#57544D] dark:text-[#9E9B93]">
+                                <span>Hiteles kiadmány (2×10 old.)</span>
+                                <span id="notaryOutCopyWork">15 000 Ft</span>
+                            </div>
+                            <div class="flex justify-between text-[#57544D] dark:text-[#9E9B93]">
+                                <span>Költségátalány (+40%)</span>
+                                <span id="notaryOutOverhead">23 400 Ft</span>
+                            </div>
+                            <div class="flex justify-between text-[#57544D] dark:text-[#9E9B93]">
+                                <span>Leírási díj (3×10 old.)</span>
+                                <span id="notaryOutTranscription">6 900 Ft</span>
+                            </div>
+                            <div class="flex justify-between text-[#57544D] dark:text-[#9E9B93]">
+                                <span>Lekérdezések, készkiadás</span>
+                                <span id="notaryOutRegistry">2 000 Ft</span>
+                            </div>
+                            <div class="pt-1.5 border-t border-[#D6D0C4]/80 dark:border-[#292C32] flex justify-between font-semibold text-[#141413] dark:text-[#ECE9E2]">
+                                <span>Becsült díj összesen</span>
+                                <span id="notaryOutTotal">90 800 Ft</span>
+                            </div>
+                            <div class="pt-0.5 flex justify-between text-[10px] text-[#858075] dark:text-[#6D6B64]">
+                                <span>Jellemző banki sáv (8–14 old.)</span>
+                                <span id="notaryOutRange">84 720 – 121 880 Ft</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Állandó Mégse / Mentés műveleti gombok -->
+                    <div class="grid grid-cols-2 gap-2.5 pt-0.5">
+                        <button id="btnNotaryCancel" type="button"
+                            class="cursor-pointer h-9 px-3 rounded-[3px] border border-[#D6D0C4] dark:border-[#292C32] bg-[#ECE8DF]/70 dark:bg-[#1E2025] font-mono text-xs font-medium text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] transition-colors">
+                            Mégse
+                        </button>
+                        <button id="btnNotarySubmit" type="submit"
+                            class="cursor-pointer h-9 px-3 rounded-[3px] bg-[#141413] text-[#FAF8F4] dark:bg-[#ECE9E2] dark:text-[#111214] font-mono text-xs font-medium hover:opacity-90 transition-opacity">
+                            Mentés
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const STORAGE_KEY = 'ingatlan_roi_store_v1';
+            const MIN_HORIZON = 5;
+            const MAX_HORIZON = 45;
+
+            const FACTORY_DEFAULTS = {
+                priceM: 40,
+                valueAfterM: 40,
+                valueAfterTouched: false,
+                appreciationPct: 3,
+                downMode: 'pct',     // 'pct' | 'mft'
+                downVal: 20,
+                dutyPct: 4,
+                lawyerPct: 0.5,
+                notaryMode: 'auto',  // 'auto' | 'fixed'
+                notaryFixedEft: 90.8,
+                bankLandEft: 66,
+                renoM: 0,
+                ratePct: 5.5,
+                termYears: 30,
+                rentEft: 200,
+                taxMode: 'pct',      // 'pct' | 'eft'
+                taxVal: 13.5,
+                expMode: 'month',    // 'month' | 'year'
+                expVal: 5,
+                excludeDuty: false,
+                horizonYears: 30,
+                horizonTouched: false,
+                bondEnabled: true,
+                bondRatePct: 5.5
+            };
+
+            const SCENARIO_PALETTE = [
+                { light: '#1F6E43', dark: '#4CC38A' },
+                { light: '#B84324', dark: '#DE613E' },
+                { light: '#235B8C', dark: '#68A8DE' },
+                { light: '#9A6B16', dark: '#E2AF4E' },
+                { light: '#733A7A', dark: '#C88AD0' },
+                { light: '#1B6B6E', dark: '#54B8BC' },
+                { light: '#5C4738', dark: '#C2A894' }
+            ];
+
+            // localStorage-ben tárolt adatok
+            const store = {
+                theme: 'system', // 'system' | 'light' | 'dark'
+                customDefaults: { ...FACTORY_DEFAULTS },
+                currentCalc: { ...FACTORY_DEFAULTS },
+                savedCalcs: [],  // [{ id, name, data }]
+                activeTabId: 'current'
+            };
+
+            // Csak a nem közvetlenül szövegmezőben élő mód- és nézetállapotok
+            const state = {
+                valueAfterTouched: false,
+                downMode: 'pct',
+                notaryMode: 'auto',
+                notaryFixedEft: 90.8,
+                taxMode: 'pct',
+                expMode: 'month',
+                excludeDuty: false,
+                horizonYears: 30,
+                horizonTouched: false,
+                bondEnabled: true,
+                bondRatePct: 5.5,
+
+                activePage: 'calc',      // 'calc' | 'compare' | 'settings'
+                chartMode: 'wealth',     // 'wealth' | 'roi'
+                upfrontOpen: false,
+                expandedYear: null,
+                scrubYear: null,
+
+                compareMode: 'wealth',   // 'wealth' | 'profit' | 'roi'
+                compareHorizon: 30,
+                compareHorizonTouched: false,
+                compareScrubYear: null,
+                compareHiddenIds: {},
+
+                saveModalMode: 'create', // 'create' | 'rename'
+                deleteArmed: false
+            };
+
+            let deleteArmTimer = null;
+            let settingsNoticeTimer = null;
+            let lastRows = [];
+            let lastInitialCapitalFt = 0;
+            let lastLoanFt = 32_000_000;
+
+            let draftBondEnabled = state.bondEnabled;
+            let draftNotaryMode = state.notaryMode;
+
+            // DOM elemek
+            const el = {
+                navBtnCalc: document.getElementById('navBtnCalc'),
+                navBtnCompare: document.getElementById('navBtnCompare'),
+                navCompareBadge: document.getElementById('navCompareBadge'),
+                navBtnSettings: document.getElementById('navBtnSettings'),
+
+                pageCalc: document.getElementById('pageCalc'),
+                pageCompare: document.getElementById('pageCompare'),
+                pageSettings: document.getElementById('pageSettings'),
+
+                calcTabsList: document.getElementById('calcTabsList'),
+                btnRenameTab: document.getElementById('btnRenameTab'),
+                btnDeleteTab: document.getElementById('btnDeleteTab'),
+                btnResetCalc: document.getElementById('btnResetCalc'),
+                btnSaveCalc: document.getElementById('btnSaveCalc'),
+
+                inputPrice: document.getElementById('inputPrice'),
+                inputValueAfter: document.getElementById('inputValueAfter'),
+                btnSyncValueAfter: document.getElementById('btnSyncValueAfter'),
+                inputAppreciation: document.getElementById('inputAppreciation'),
+                btnDown20: document.getElementById('btnDown20'),
+                btnSwitchDownMode: document.getElementById('btnSwitchDownMode'),
+                pillDownPct: document.getElementById('pillDownPct'),
+                pillDownMft: document.getElementById('pillDownMft'),
+                inputDown: document.getElementById('inputDown'),
+                unitDown: document.getElementById('unitDown'),
+                textDownAlt: document.getElementById('textDownAlt'),
+
+                btnToggleUpfront: document.getElementById('btnToggleUpfront'),
+                badgeUpfrontSum: document.getElementById('badgeUpfrontSum'),
+                chevronUpfront: document.getElementById('chevronUpfront'),
+                panelUpfront: document.getElementById('panelUpfront'),
+
+                inputDutyPct: document.getElementById('inputDutyPct'),
+                textDutyFt: document.getElementById('textDutyFt'),
+                inputLawyerPct: document.getElementById('inputLawyerPct'),
+                textLawyerFt: document.getElementById('textLawyerFt'),
+                btnNotaryInfo: document.getElementById('btnNotaryInfo'),
+                textNotaryMeta: document.getElementById('textNotaryMeta'),
+                btnResetNotaryAuto: document.getElementById('btnResetNotaryAuto'),
+                inputNotary: document.getElementById('inputNotary'),
+                inputBankLand: document.getElementById('inputBankLand'),
+                inputReno: document.getElementById('inputReno'),
+
+                badgeLoanAmount: document.getElementById('badgeLoanAmount'),
+                inputRate: document.getElementById('inputRate'),
+                inputTerm: document.getElementById('inputTerm'),
+
+                badgeNetRent: document.getElementById('badgeNetRent'),
+                inputRent: document.getElementById('inputRent'),
+                btnSwitchTaxMode: document.getElementById('btnSwitchTaxMode'),
+                inputTax: document.getElementById('inputTax'),
+                unitTax: document.getElementById('unitTax'),
+                textTaxAlt: document.getElementById('textTaxAlt'),
+                btnSwitchExpMode: document.getElementById('btnSwitchExpMode'),
+                inputOtherExp: document.getElementById('inputOtherExp'),
+                unitOtherExp: document.getElementById('unitOtherExp'),
+                textExpAlt: document.getElementById('textExpAlt'),
+
+                outMonthlyCashflow: document.getElementById('outMonthlyCashflow'),
+                outCashflowFormula: document.getElementById('outCashflowFormula'),
+                outAnnualCashflow: document.getElementById('outAnnualCashflow'),
+                outMonthlyPayment: document.getElementById('outMonthlyPayment'),
+                outTotalRepaid: document.getElementById('outTotalRepaid'),
+                chkExcludeDuty: document.getElementById('chkExcludeDuty'),
+                outInitialCapital: document.getElementById('outInitialCapital'),
+                outInitialBreakdown: document.getElementById('outInitialBreakdown'),
+
+                btnChartWealth: document.getElementById('btnChartWealth'),
+                btnChartRoi: document.getElementById('btnChartRoi'),
+                btnHorizonMinus: document.getElementById('btnHorizonMinus'),
+                textHorizonYears: document.getElementById('textHorizonYears'),
+                btnHorizonPlus: document.getElementById('btnHorizonPlus'),
+                chartReadout: document.getElementById('chartReadout'),
+                chartContainer: document.getElementById('chartContainer'),
+                roiChartSvg: document.getElementById('roiChartSvg'),
+                roiTableBody: document.getElementById('roiTableBody'),
+
+                compareEmptyHint: document.getElementById('compareEmptyHint'),
+                btnCompareSaveCurrent: document.getElementById('btnCompareSaveCurrent'),
+                comparePillsList: document.getElementById('comparePillsList'),
+                btnCmpModeWealth: document.getElementById('btnCmpModeWealth'),
+                btnCmpModeProfit: document.getElementById('btnCmpModeProfit'),
+                btnCmpModeRoi: document.getElementById('btnCmpModeRoi'),
+                btnCmpHorizonMinus: document.getElementById('btnCmpHorizonMinus'),
+                textCmpHorizonYears: document.getElementById('textCmpHorizonYears'),
+                btnCmpHorizonPlus: document.getElementById('btnCmpHorizonPlus'),
+                compareChartReadout: document.getElementById('compareChartReadout'),
+                compareChartContainer: document.getElementById('compareChartContainer'),
+                compareChartSvg: document.getElementById('compareChartSvg'),
+                compareTableHead: document.getElementById('compareTableHead'),
+                compareTableBody: document.getElementById('compareTableBody'),
+
+                btnThemeSystem: document.getElementById('btnThemeSystem'),
+                btnThemeLight: document.getElementById('btnThemeLight'),
+                btnThemeDark: document.getElementById('btnThemeDark'),
+                settingsDefaultsForm: document.getElementById('settingsDefaultsForm'),
+                settingsSavedNotice: document.getElementById('settingsSavedNotice'),
+                defPrice: document.getElementById('defPrice'),
+                defAppreciation: document.getElementById('defAppreciation'),
+                defDownPct: document.getElementById('defDownPct'),
+                defRate: document.getElementById('defRate'),
+                defTerm: document.getElementById('defTerm'),
+                defRent: document.getElementById('defRent'),
+                defTaxPct: document.getElementById('defTaxPct'),
+                defExpMonth: document.getElementById('defExpMonth'),
+                defDutyPct: document.getElementById('defDutyPct'),
+                defLawyerPct: document.getElementById('defLawyerPct'),
+                defBankLand: document.getElementById('defBankLand'),
+                defReno: document.getElementById('defReno'),
+                defBondRate: document.getElementById('defBondRate'),
+                btnResetFactoryDefaults: document.getElementById('btnResetFactoryDefaults'),
+
+                saveCalcModal: document.getElementById('saveCalcModal'),
+                saveCalcModalTitle: document.getElementById('saveCalcModalTitle'),
+                btnSaveCalcClose: document.getElementById('btnSaveCalcClose'),
+                saveCalcForm: document.getElementById('saveCalcForm'),
+                inputCalcName: document.getElementById('inputCalcName'),
+                btnSaveCalcCancel: document.getElementById('btnSaveCalcCancel'),
+
+                bondModal: document.getElementById('bondModal'),
+                btnBondClose: document.getElementById('btnBondClose'),
+                bondModalForm: document.getElementById('bondModalForm'),
+                btnBondToggle: document.getElementById('btnBondToggle'),
+                bondToggleKnob: document.getElementById('bondToggleKnob'),
+                bondRateGroup: document.getElementById('bondRateGroup'),
+                inputBondRate: document.getElementById('inputBondRate'),
+                btnBondCancel: document.getElementById('btnBondCancel'),
+
+                notaryModal: document.getElementById('notaryModal'),
+                btnNotaryClose: document.getElementById('btnNotaryClose'),
+                notaryModalForm: document.getElementById('notaryModalForm'),
+                btnNotaryModeAuto: document.getElementById('btnNotaryModeAuto'),
+                btnNotaryModeFixed: document.getElementById('btnNotaryModeFixed'),
+                notaryFixedInputGroup: document.getElementById('notaryFixedInputGroup'),
+                inputNotaryModalFixed: document.getElementById('inputNotaryModalFixed'),
+                notaryBreakdownBox: document.getElementById('notaryBreakdownBox'),
+                notaryModalLoanLabel: document.getElementById('notaryModalLoanLabel'),
+                notaryOutDeedWork: document.getElementById('notaryOutDeedWork'),
+                notaryOutCopyWork: document.getElementById('notaryOutCopyWork'),
+                notaryOutOverhead: document.getElementById('notaryOutOverhead'),
+                notaryOutTranscription: document.getElementById('notaryOutTranscription'),
+                notaryOutRegistry: document.getElementById('notaryOutRegistry'),
+                notaryOutTotal: document.getElementById('notaryOutTotal'),
+                notaryOutRange: document.getElementById('notaryOutRange'),
+                btnNotaryCancel: document.getElementById('btnNotaryCancel')
+            };
+
+            function escapeHtml(str) {
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function sanitizeCalcData(raw, fallbackBase = FACTORY_DEFAULTS) {
+                if (!raw || typeof raw !== 'object') return { ...fallbackBase };
+                const out = { ...fallbackBase };
+                for (const key of Object.keys(FACTORY_DEFAULTS)) {
+                    if (raw[key] !== undefined && raw[key] !== null) {
+                        out[key] = raw[key];
+                    }
+                }
+                return out;
+            }
+
+            function saveStore() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                        theme: store.theme,
+                        customDefaults: store.customDefaults,
+                        currentCalc: store.currentCalc,
+                        savedCalcs: store.savedCalcs,
+                        activeTabId: store.activeTabId
+                    }));
+                } catch (e) {
+                    // Ha a böngésző tiltja a localStorage írását, memóriában fut tovább
+                }
+            }
+
+            function loadStore() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (!raw) return;
+                    const parsed = JSON.parse(raw);
+                    if (!parsed || typeof parsed !== 'object') return;
+
+                    if (['system', 'light', 'dark'].includes(parsed.theme)) {
+                        store.theme = parsed.theme;
+                    }
+                    store.customDefaults = sanitizeCalcData(parsed.customDefaults, FACTORY_DEFAULTS);
+                    store.currentCalc = sanitizeCalcData(parsed.currentCalc, store.customDefaults);
+
+                    if (Array.isArray(parsed.savedCalcs)) {
+                        store.savedCalcs = parsed.savedCalcs
+                            .filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string')
+                            .map((item) => ({
+                                id: item.id,
+                                name: item.name.trim() || 'Mentett számítás',
+                                data: sanitizeCalcData(item.data, store.customDefaults)
+                            }));
+                    }
+
+                    if (parsed.activeTabId === 'current' || store.savedCalcs.some((c) => c.id === parsed.activeTabId)) {
+                        store.activeTabId = parsed.activeTabId;
+                    } else {
+                        store.activeTabId = 'current';
+                    }
+                } catch (e) {
+                    // Érvénytelen mentett JSON esetén az alapállapot marad
+                }
+            }
+
+            function setSegmentActive(btn, isActive) {
+                btn.classList.toggle('bg-[#141413]', isActive);
+                btn.classList.toggle('text-[#FAF8F4]', isActive);
+                btn.classList.toggle('dark:bg-[#ECE9E2]', isActive);
+                btn.classList.toggle('dark:text-[#111214]', isActive);
+                btn.classList.toggle('text-[#57544D]', !isActive);
+                btn.classList.toggle('dark:text-[#9E9B93]', !isActive);
+
+                const role = btn.getAttribute('role');
+                if (role === 'tab') {
+                    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                } else if (role === 'radio') {
+                    btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
+                }
+            }
+
+            function applyTheme() {
+                const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                const isDark = store.theme === 'dark' || (store.theme === 'system' && prefersDark);
+                document.documentElement.classList.toggle('dark', isDark);
+
+                setSegmentActive(el.btnThemeSystem, store.theme === 'system');
+                setSegmentActive(el.btnThemeLight, store.theme === 'light');
+                setSegmentActive(el.btnThemeDark, store.theme === 'dark');
+
+                if (state.activePage === 'compare') {
+                    renderComparePage();
+                } else if (lastRows.length) {
+                    renderChart(lastRows, lastInitialCapitalFt);
+                }
+            }
+
+            if (window.matchMedia) {
+                const mq = window.matchMedia('(prefers-color-scheme: dark)');
+                if (mq.addEventListener) {
+                    mq.addEventListener('change', () => {
+                        if (store.theme === 'system') applyTheme();
+                    });
+                }
+            }
+
+            // Közjegyzői díj a 22/2018. (VIII. 23.) IM rendelet (10/2025. IM módosítás) alapján
+            function calculateNotaryFee(
+                loanAmountHuf,
+                isResidentialPurpose = true,
+                pageCount = 10,
+                paperCopyCount = 2,
+                registryFeesHuf = 2_000
+            ) {
+                if (loanAmountHuf <= 0) {
+                    return {
+                        deedWorkFee: 0,
+                        copyWorkFee: 0,
+                        overheadFee: 0,
+                        transcriptionFee: 0,
+                        registryFees: 0,
+                        totalEstimatedFee: 0,
+                        estimatedRangeAcrossBanks: { lowEstimate: 0, highEstimate: 0 }
+                    };
+                }
+
+                const cappedAmount = Math.min(loanAmountHuf, 1_000_000_000);
+                let baseFee = 0;
+
+                if (cappedAmount <= 500_000) {
+                    baseFee = 20_000;
+                } else if (cappedAmount <= 5_000_000) {
+                    baseFee = 20_000 + (cappedAmount - 500_000) * 0.01;
+                } else if (cappedAmount <= 10_000_000) {
+                    baseFee = 65_000 + (cappedAmount - 5_000_000) * 0.005;
+                } else if (cappedAmount <= 200_000_000) {
+                    baseFee = 90_000 + (cappedAmount - 10_000_000) * 0.0025;
+                } else if (cappedAmount <= 500_000_000) {
+                    baseFee = 565_000 + (cappedAmount - 200_000_000) * 0.002;
+                } else {
+                    baseFee = 1_165_000 + (cappedAmount - 500_000_000) * 0.001;
+                }
+
+                const deedMultiplier = isResidentialPurpose ? 0.30 : (2 / 3);
+                const deedWorkFee = baseFee * deedMultiplier;
+                const copyWorkFee = paperCopyCount * pageCount * 750;
+                const totalWorkFee = deedWorkFee + copyWorkFee;
+                const overheadFee = totalWorkFee * 0.40;
+                const transcriptionFee = (1 + paperCopyCount) * pageCount * 230;
+                const totalFee = totalWorkFee + overheadFee + transcriptionFee + registryFeesHuf;
+
+                const valueBasedSubtotal = deedWorkFee * 1.40;
+                const minDocCosts = (8 * 230) + (2 * 8 * 1_280) + 1_500;
+                const maxDocCosts = (14 * 230) + (3 * 14 * 1_280) + 4_000;
+
+                return {
+                    deedWorkFee: Math.round(deedWorkFee),
+                    copyWorkFee: Math.round(copyWorkFee),
+                    overheadFee: Math.round(overheadFee),
+                    transcriptionFee: Math.round(transcriptionFee),
+                    registryFees: Math.round(registryFeesHuf),
+                    totalEstimatedFee: Math.round(totalFee),
+                    estimatedRangeAcrossBanks: {
+                        lowEstimate: Math.round(valueBasedSubtotal + minDocCosts),
+                        highEstimate: Math.round(valueBasedSubtotal + maxDocCosts)
+                    }
+                };
+            }
+
+            // Számértelmezés és magyar formázás
+            function parseNum(raw, fallback = 0, allowNegative = false) {
+                if (typeof raw !== 'string' && typeof raw !== 'number') return fallback;
+                const cleaned = String(raw)
+                    .trim()
+                    .replace(/\s+/g, '')
+                    .replace(/[−–—]/g, '-')
+                    .replace(',', '.')
+                    .replace(allowNegative ? /[^0-9.-]/g : /[^0-9.]/g, '');
+                if (!cleaned || cleaned === '-' || cleaned === '.' || cleaned === '-.') return fallback;
+                const num = parseFloat(cleaned);
+                if (!Number.isFinite(num)) return fallback;
+                return allowNegative ? num : Math.max(0, num);
+            }
+
+            function formatInput(num, maxDecimals = 2) {
+                if (!Number.isFinite(num)) return '0';
+                const sign = num < 0 ? '-' : '';
+                let fixed = Math.abs(num).toFixed(maxDecimals);
+                if (maxDecimals > 0) {
+                    fixed = fixed.replace(/\.?0+$/, '');
+                }
+                return sign + fixed.replace('.', ',');
+            }
+
+            function formatInt(num) {
+                const rounded = Math.round(num);
+                const sign = rounded < 0 ? '−' : '';
+                const digits = Math.abs(rounded).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
+                return sign + digits;
+            }
+
+            function formatDec(num, decimals = 2, trimZeros = false) {
+                const sign = num < 0 ? '−' : '';
+                let fixed = Math.abs(num).toFixed(decimals);
+                if (trimZeros && decimals > 0) {
+                    fixed = fixed.replace(/\.?0+$/, '');
+                }
+                const parts = fixed.split('.');
+                parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
+                return sign + parts.join(',');
+            }
+
+            function formatCompactFt(ft, showPlus = false) {
+                const abs = Math.abs(ft);
+                const sign = ft < 0 ? '−' : (showPlus && ft > 0 ? '+' : '');
+                if (abs >= 1_000_000) {
+                    const m = abs / 1_000_000;
+                    const dec = m >= 100 ? 1 : 2;
+                    return `${sign}${formatDec(m, dec)} M Ft`;
+                }
+                if (abs >= 10_000) {
+                    return `${sign}${formatInt(abs / 1_000)} eFt`;
+                }
+                return `${sign}${formatInt(abs)} Ft`;
+            }
+
+            function formatAxisFt(ft) {
+                const abs = Math.abs(ft);
+                const sign = ft < 0 ? '−' : '';
+                if (abs === 0) return '0';
+                if (abs >= 1_000_000) {
+                    const m = abs / 1_000_000;
+                    return `${sign}${formatDec(m, m >= 10 && Number.isInteger(Math.round(m * 10) / 10) ? 0 : 1, true)} M`;
+                }
+                if (abs >= 1_000) {
+                    return `${sign}${formatInt(abs / 1_000)} e`;
+                }
+                return `${sign}${formatInt(abs)}`;
+            }
+
+            function stepHorizon(current, dir) {
+                const next = dir > 0
+                    ? (Math.floor(current / 5) + 1) * 5
+                    : (Math.ceil(current / 5) - 1) * 5;
+                return Math.min(MAX_HORIZON, Math.max(MIN_HORIZON, next));
+            }
+
+            // Pénzügyi számítás egy adott paraméterkészletre
+            function computeScenario(data, horizonOverride) {
+                const priceM = Math.max(0, Number(data.priceM) || 0);
+                const priceFt = priceM * 1_000_000;
+                const valueAfterM = data.valueAfterTouched ? Math.max(0, Number(data.valueAfterM) || 0) : priceM;
+                const valueAfterFt = valueAfterM * 1_000_000;
+                const appreciationPct = Number(data.appreciationPct) || 0;
+
+                const rawDown = Math.max(0, Number(data.downVal) || 0);
+                let downFt = 0;
+                let downPct = 0;
+                if (data.downMode === 'pct') {
+                    downPct = Math.min(100, rawDown);
+                    downFt = priceFt * (downPct / 100);
+                } else {
+                    downFt = Math.min(priceFt, rawDown * 1_000_000);
+                    downPct = priceFt > 0 ? (downFt / priceFt) * 100 : 0;
+                }
+
+                const loanFt = Math.max(0, priceFt - downFt);
+                const dutyFt = priceFt * (Math.max(0, Number(data.dutyPct) || 0) / 100);
+                const lawyerFt = priceFt * (Math.max(0, Number(data.lawyerPct) || 0) / 100);
+
+                const notaryCalc = calculateNotaryFee(loanFt);
+                const notaryFt = data.notaryMode === 'auto'
+                    ? notaryCalc.totalEstimatedFee
+                    : Math.max(0, Number(data.notaryFixedEft) || 0) * 1_000;
+
+                const bankLandFt = Math.max(0, Number(data.bankLandEft) || 0) * 1_000;
+                const renoFt = Math.max(0, Number(data.renoM) || 0) * 1_000_000;
+
+                const upfrontTotalFt = dutyFt + lawyerFt + notaryFt + bankLandFt + renoFt;
+                const upfrontWithoutDutyFt = lawyerFt + notaryFt + bankLandFt + renoFt;
+                const activeUpfrontFt = data.excludeDuty ? upfrontWithoutDutyFt : upfrontTotalFt;
+                const initialCapitalFt = downFt + activeUpfrontFt;
+
+                const annualRatePct = Math.max(0, Number(data.ratePct) || 0);
+                const termYears = Math.max(1, Math.min(50, Math.round(Number(data.termYears) || 1)));
+                const totalMonths = termYears * 12;
+                const monthlyRate = annualRatePct / 100 / 12;
+
+                let monthlyPaymentFt = 0;
+                if (loanFt > 0 && totalMonths > 0) {
+                    if (monthlyRate === 0) {
+                        monthlyPaymentFt = loanFt / totalMonths;
+                    } else {
+                        const factor = Math.pow(1 + monthlyRate, totalMonths);
+                        monthlyPaymentFt = loanFt * (monthlyRate * factor) / (factor - 1);
+                    }
+                }
+                const totalRepaidFt = monthlyPaymentFt * totalMonths;
+
+                const grossMonthlyRentFt = Math.max(0, Number(data.rentEft) || 0) * 1_000;
+                const grossAnnualRentFt = grossMonthlyRentFt * 12;
+
+                const rawTax = Math.max(0, Number(data.taxVal) || 0);
+                let annualTaxFt = 0;
+                let effTaxPct = 0;
+                if (data.taxMode === 'pct') {
+                    effTaxPct = rawTax;
+                    annualTaxFt = grossAnnualRentFt * (rawTax / 100);
+                } else {
+                    annualTaxFt = rawTax * 1_000;
+                    effTaxPct = grossAnnualRentFt > 0 ? (annualTaxFt / grossAnnualRentFt) * 100 : 0;
+                }
+
+                const rawExp = Math.max(0, Number(data.expVal) || 0);
+                const monthlyExpFt = data.expMode === 'month'
+                    ? rawExp * 1_000
+                    : (rawExp * 1_000) / 12;
+
+                const netMonthlyRentFt = grossMonthlyRentFt - (annualTaxFt / 12) - monthlyExpFt;
+                const monthlyCashflowFt = netMonthlyRentFt - monthlyPaymentFt;
+                const annualCashflowFt = monthlyCashflowFt * 12;
+
+                const horizon = Math.max(1, Math.round(horizonOverride || data.horizonYears || 30));
+                const bondRatePct = Number(data.bondRatePct) || 0;
+                const rows = [];
+                const factorTotal = monthlyRate > 0 ? Math.pow(1 + monthlyRate, totalMonths) : 1;
+
+                for (let y = 1; y <= horizon; y++) {
+                    const monthsElapsed = y * 12;
+                    const propertyValFt = valueAfterFt * Math.pow(1 + appreciationPct / 100, y);
+
+                    let remainingDebtFt = 0;
+                    if (loanFt > 0 && monthsElapsed < totalMonths) {
+                        if (monthlyRate === 0) {
+                            remainingDebtFt = loanFt * (1 - monthsElapsed / totalMonths);
+                        } else {
+                            const factorElapsed = Math.pow(1 + monthlyRate, monthsElapsed);
+                            remainingDebtFt = loanFt * (factorTotal - factorElapsed) / (factorTotal - 1);
+                        }
+                    }
+
+                    const activeLoanMonths = loanFt > 0 ? Math.min(monthsElapsed, totalMonths) : 0;
+                    const postLoanMonths = monthsElapsed - activeLoanMonths;
+                    const cumCashflowFt =
+                        activeLoanMonths * (netMonthlyRentFt - monthlyPaymentFt) +
+                        postLoanMonths * netMonthlyRentFt;
+
+                    const netEquityFt = propertyValFt - remainingDebtFt;
+                    const extractedWealthFt = netEquityFt + cumCashflowFt;
+                    const earnedMoneyFt = extractedWealthFt - initialCapitalFt;
+
+                    let annualRoiPct = 0;
+                    if (initialCapitalFt > 0) {
+                        if (extractedWealthFt > 0) {
+                            annualRoiPct = (Math.pow(extractedWealthFt / initialCapitalFt, 1 / y) - 1) * 100;
+                        } else {
+                            annualRoiPct = ((extractedWealthFt - initialCapitalFt) / initialCapitalFt / y) * 100;
+                        }
+                    }
+
+                    const bondWealthFt = initialCapitalFt * Math.pow(1 + bondRatePct / 100, y);
+                    const principalPaidFt = Math.max(0, loanFt - remainingDebtFt);
+
+                    rows.push({
+                        year: y,
+                        propertyValFt,
+                        remainingDebtFt,
+                        principalPaidFt,
+                        netEquityFt,
+                        cumCashflowFt,
+                        extractedWealthFt,
+                        earnedMoneyFt,
+                        annualRoiPct,
+                        bondWealthFt,
+                        vsBondFt: extractedWealthFt - bondWealthFt
+                    });
+                }
+
+                return {
+                    priceM,
+                    priceFt,
+                    valueAfterM,
+                    valueAfterFt,
+                    appreciationPct,
+                    downFt,
+                    downPct,
+                    loanFt,
+                    dutyFt,
+                    lawyerFt,
+                    notaryCalc,
+                    notaryFt,
+                    bankLandFt,
+                    renoFt,
+                    upfrontTotalFt,
+                    upfrontWithoutDutyFt,
+                    activeUpfrontFt,
+                    initialCapitalFt,
+                    annualRatePct,
+                    termYears,
+                    monthlyPaymentFt,
+                    totalRepaidFt,
+                    grossMonthlyRentFt,
+                    annualTaxFt,
+                    effTaxPct,
+                    monthlyExpFt,
+                    netMonthlyRentFt,
+                    monthlyCashflowFt,
+                    annualCashflowFt,
+                    rows
+                };
+            }
+
+            // Aktív fül adatainak betöltése az űrlapmezőkbe és a state-be
+            function getActiveCalcObject() {
+                if (store.activeTabId !== 'current') {
+                    const found = store.savedCalcs.find((c) => c.id === store.activeTabId);
+                    if (found) return found.data;
+                }
+                store.activeTabId = 'current';
+                return store.currentCalc;
+            }
+
+            function loadCalcDataIntoInputs(data) {
+                const d = sanitizeCalcData(data, store.customDefaults);
+
+                state.valueAfterTouched = Boolean(d.valueAfterTouched);
+                state.downMode = d.downMode === 'mft' ? 'mft' : 'pct';
+                state.notaryMode = d.notaryMode === 'fixed' ? 'fixed' : 'auto';
+                state.notaryFixedEft = Number(d.notaryFixedEft) || 0;
+                state.taxMode = d.taxMode === 'eft' ? 'eft' : 'pct';
+                state.expMode = d.expMode === 'year' ? 'year' : 'month';
+                state.excludeDuty = Boolean(d.excludeDuty);
+                state.horizonYears = Math.min(MAX_HORIZON, Math.max(MIN_HORIZON, Math.round(Number(d.horizonYears) || 30)));
+                state.horizonTouched = Boolean(d.horizonTouched);
+                state.bondEnabled = Boolean(d.bondEnabled);
+                state.bondRatePct = Number(d.bondRatePct) || 0;
+
+                el.inputPrice.value = formatInput(d.priceM, 2);
+                el.inputValueAfter.value = formatInput(state.valueAfterTouched ? d.valueAfterM : d.priceM, 2);
+                el.inputAppreciation.value = formatInput(d.appreciationPct, 2);
+
+                el.inputDown.value = formatInput(d.downVal, state.downMode === 'pct' ? 1 : 2);
+                setSegmentActive(el.pillDownPct, state.downMode === 'pct');
+                setSegmentActive(el.pillDownMft, state.downMode === 'mft');
+
+                el.inputDutyPct.value = formatInput(d.dutyPct, 2);
+                el.inputLawyerPct.value = formatInput(d.lawyerPct, 2);
+                if (state.notaryMode === 'fixed') {
+                    el.inputNotary.value = formatInput(state.notaryFixedEft, 1);
+                }
+                el.inputBankLand.value = formatInput(d.bankLandEft, 1);
+                el.inputReno.value = formatInput(d.renoM, 2);
+
+                el.inputRate.value = formatInput(d.ratePct, 2);
+                el.inputTerm.value = String(Math.max(1, Math.round(d.termYears)));
+
+                el.inputRent.value = formatInput(d.rentEft, 1);
+                el.inputTax.value = formatInput(d.taxVal, 1);
+                el.inputOtherExp.value = formatInput(d.expVal, 1);
+
+                el.chkExcludeDuty.checked = state.excludeDuty;
+            }
+
+            function snapshotInputsToCalcData() {
+                const priceM = parseNum(el.inputPrice.value, 0);
+                const valueAfterM = state.valueAfterTouched
+                    ? parseNum(el.inputValueAfter.value, priceM)
+                    : priceM;
+
+                return {
+                    priceM,
+                    valueAfterM,
+                    valueAfterTouched: state.valueAfterTouched,
+                    appreciationPct: parseNum(el.inputAppreciation.value, 0, true),
+                    downMode: state.downMode,
+                    downVal: parseNum(el.inputDown.value, 0),
+                    dutyPct: parseNum(el.inputDutyPct.value, 0),
+                    lawyerPct: parseNum(el.inputLawyerPct.value, 0),
+                    notaryMode: state.notaryMode,
+                    notaryFixedEft: state.notaryFixedEft,
+                    bankLandEft: parseNum(el.inputBankLand.value, 0),
+                    renoM: parseNum(el.inputReno.value, 0),
+                    ratePct: parseNum(el.inputRate.value, 0),
+                    termYears: Math.max(1, Math.min(50, Math.round(parseNum(el.inputTerm.value, 1)) || 1)),
+                    rentEft: parseNum(el.inputRent.value, 0),
+                    taxMode: state.taxMode,
+                    taxVal: parseNum(el.inputTax.value, 0),
+                    expMode: state.expMode,
+                    expVal: parseNum(el.inputOtherExp.value, 0),
+                    excludeDuty: state.excludeDuty,
+                    horizonYears: state.horizonYears,
+                    horizonTouched: state.horizonTouched,
+                    bondEnabled: state.bondEnabled,
+                    bondRatePct: state.bondRatePct
+                };
+            }
+
+            function persistActiveCalculation() {
+                const snap = snapshotInputsToCalcData();
+                if (store.activeTabId === 'current') {
+                    store.currentCalc = snap;
+                } else {
+                    const target = store.savedCalcs.find((c) => c.id === store.activeTabId);
+                    if (target) {
+                        target.data = snap;
+                    } else {
+                        store.activeTabId = 'current';
+                        store.currentCalc = snap;
+                    }
+                }
+                saveStore();
+            }
+
+            // Kétlépcsős törlés megerősítés
+            const DELETE_BTN_IDLE_CLS = 'h-8 px-2.5 rounded-[3px] border border-[#D6D0C4] dark:border-[#292C32] bg-[#FAF8F4] dark:bg-[#16181B] font-mono text-[11px] font-medium text-[#B84324] dark:text-[#DE613E] hover:border-[#B84324] dark:hover:border-[#DE613E] transition-colors';
+            const DELETE_BTN_ARMED_CLS = 'h-8 px-2.5 rounded-[3px] border border-[#B84324] dark:border-[#DE613E] bg-[#B84324] dark:bg-[#DE613E] font-mono text-[11px] font-semibold text-[#FAF8F4] dark:text-[#111214] hover:opacity-90 transition-colors';
+
+            function syncDeleteBtnUi() {
+                const onSavedTab = store.activeTabId !== 'current';
+                const isArmed = state.deleteArmed && onSavedTab;
+                el.btnDeleteTab.className = `${onSavedTab ? '' : 'hidden '}${isArmed ? DELETE_BTN_ARMED_CLS : DELETE_BTN_IDLE_CLS}`;
+                el.btnDeleteTab.textContent = isArmed ? 'Biztos? Törlés' : 'Törlés';
+            }
+
+            function disarmDeleteTab() {
+                state.deleteArmed = false;
+                if (deleteArmTimer) {
+                    clearTimeout(deleteArmTimer);
+                    deleteArmTimer = null;
+                }
+                syncDeleteBtnUi();
+            }
+
+            function renderCalcTabs() {
+                const tabs = [
+                    { id: 'current', name: 'Jelenlegi', isCurrent: true },
+                    ...store.savedCalcs.map((c) => ({ id: c.id, name: c.name, isCurrent: false }))
+                ];
+
+                el.calcTabsList.innerHTML = tabs.map((t) => {
+                    const isActive = t.id === store.activeTabId;
+                    const cls = isActive
+                        ? 'bg-[#141413] text-[#FAF8F4] border-[#141413] dark:bg-[#ECE9E2] dark:text-[#111214] dark:border-[#ECE9E2]'
+                        : 'bg-[#FAF8F4] text-[#57544D] border-[#D6D0C4] hover:text-[#141413] dark:bg-[#16181B] dark:text-[#9E9B93] dark:border-[#292C32] dark:hover:text-[#ECE9E2]';
+                    const dot = t.isCurrent
+                        ? `<span class="w-1.5 h-1.5 rounded-full ${isActive ? 'bg-[#4CC38A] dark:bg-[#1F6E43]' : 'bg-[#1F6E43] dark:bg-[#4CC38A]'}"></span>`
+                        : '';
+                    return `
+                        <button type="button" role="tab" data-tab-id="${escapeHtml(t.id)}" aria-selected="${isActive ? 'true' : 'false'}"
+                            class="shrink-0 h-8 px-3 rounded-[3px] border font-mono text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${cls}">
+                            ${dot}
+                            <span class="max-w-[160px] truncate">${escapeHtml(t.name)}</span>
+                        </button>
+                    `;
+                }).join('');
+
+                const onSavedTab = store.activeTabId !== 'current';
+                el.btnRenameTab.classList.toggle('hidden', !onSavedTab);
+                el.btnResetCalc.classList.toggle('hidden', onSavedTab);
+                syncDeleteBtnUi();
+                el.btnSaveCalc.textContent = onSavedTab ? '+ Duplikálás' : '+ Mentés';
+
+                if (store.savedCalcs.length > 0) {
+                    el.navCompareBadge.textContent = String(store.savedCalcs.length + 1);
+                    el.navCompareBadge.classList.remove('hidden');
+                } else {
+                    el.navCompareBadge.classList.add('hidden');
+                }
+            }
+
+            // Kalkulátor újraszámolása és megjelenítése
+            function calculateAndRender() {
+                const snap = snapshotInputsToCalcData();
+
+                if (!state.valueAfterTouched && document.activeElement !== el.inputValueAfter) {
+                    el.inputValueAfter.value = formatInput(snap.priceM, 2);
+                }
+                const showSyncValueBtn = state.valueAfterTouched && Math.abs(snap.valueAfterM - snap.priceM) > 0.001;
+                el.btnSyncValueAfter.classList.toggle('hidden', !showSyncValueBtn);
+
+                const res = computeScenario(snap);
+
+                // Önrész
+                if (state.downMode === 'pct') {
+                    el.unitDown.textContent = '%';
+                    el.textDownAlt.textContent = `${formatDec(res.downFt / 1_000_000, 2)} M Ft`;
+                } else {
+                    el.unitDown.textContent = 'M Ft';
+                    el.textDownAlt.textContent = `${formatDec(res.downPct, 1)}%`;
+                }
+
+                const isAt20Pct = Math.abs(res.downPct - 20) < 0.05;
+                el.btnDown20.className = isAt20Pct
+                    ? 'px-2 py-0.5 rounded-[3px] font-mono text-[11px] font-medium border border-[#B84324] bg-[#B84324] text-[#FAF8F4] dark:border-[#DE613E] dark:bg-[#DE613E] dark:text-[#111214] transition-colors'
+                    : 'px-2 py-0.5 rounded-[3px] font-mono text-[11px] font-medium border border-[#D6D0C4] dark:border-[#292C32] bg-[#ECE8DF] dark:bg-[#1E2025] text-[#57544D] dark:text-[#9E9B93] hover:text-[#141413] dark:hover:text-[#ECE9E2] transition-colors';
+
+                lastLoanFt = res.loanFt;
+                el.badgeLoanAmount.textContent = res.loanFt > 0
+                    ? `${formatDec(res.loanFt / 1_000_000, 2)} M Ft`
+                    : 'Nincs hitel';
+
+                // Induló költségek
+                el.textDutyFt.textContent = formatCompactFt(res.dutyFt);
+                el.textLawyerFt.textContent = formatCompactFt(res.lawyerFt);
+
+                if (state.notaryMode === 'auto') {
+                    if (document.activeElement !== el.inputNotary) {
+                        el.inputNotary.value = formatInput(res.notaryFt / 1_000, 1);
+                    }
+                    el.textNotaryMeta.textContent = 'Hitel alapján';
+                    el.btnResetNotaryAuto.classList.add('hidden');
+                } else {
+                    if (document.activeElement !== el.inputNotary) {
+                        el.inputNotary.value = formatInput(state.notaryFixedEft, 1);
+                    }
+                    el.textNotaryMeta.textContent = 'Fix összeg';
+                    el.btnResetNotaryAuto.classList.remove('hidden');
+                }
+
+                el.badgeUpfrontSum.textContent = formatCompactFt(res.upfrontTotalFt);
+
+                // Adó és fenntartás
+                if (state.taxMode === 'pct') {
+                    el.unitTax.textContent = '%';
+                    el.textTaxAlt.textContent = `${formatInt(res.annualTaxFt / 1_000)} eFt/év`;
+                } else {
+                    el.unitTax.textContent = 'eFt/év';
+                    el.textTaxAlt.textContent = `${formatDec(res.effTaxPct, 1)}%`;
+                }
+
+                if (state.expMode === 'month') {
+                    el.unitOtherExp.textContent = 'eFt/hó';
+                    el.textExpAlt.textContent = `${formatInt((res.monthlyExpFt * 12) / 1_000)} eFt/év`;
+                } else {
+                    el.unitOtherExp.textContent = 'eFt/év';
+                    el.textExpAlt.textContent = `${formatDec(res.monthlyExpFt / 1_000, 1, true)} eFt/hó`;
+                }
+
+                el.badgeNetRent.textContent = `Nettó: ${formatInt(res.netMonthlyRentFt / 1_000)} eFt/hó`;
+
+                // Cashflow
+                const cfSign = res.monthlyCashflowFt > 0 ? '+' : '';
+                el.outMonthlyCashflow.textContent = `${cfSign}${formatInt(res.monthlyCashflowFt)} Ft`;
+                if (res.monthlyCashflowFt > 50) {
+                    el.outMonthlyCashflow.className = 'mt-3 font-mono text-3xl sm:text-[34px] font-semibold tracking-[-0.03em] leading-none tabular-nums text-[#1F6E43] dark:text-[#4CC38A]';
+                } else if (res.monthlyCashflowFt < -50) {
+                    el.outMonthlyCashflow.className = 'mt-3 font-mono text-3xl sm:text-[34px] font-semibold tracking-[-0.03em] leading-none tabular-nums text-[#B84324] dark:text-[#DE613E]';
+                } else {
+                    el.outMonthlyCashflow.className = 'mt-3 font-mono text-3xl sm:text-[34px] font-semibold tracking-[-0.03em] leading-none tabular-nums text-[#141413] dark:text-[#ECE9E2]';
+                }
+
+                el.outCashflowFormula.textContent = res.loanFt > 0
+                    ? `${formatInt(res.netMonthlyRentFt / 1_000)} eFt nettó bevétel − ${formatInt(res.monthlyPaymentFt / 1_000)} eFt törlesztő`
+                    : `${formatInt(res.netMonthlyRentFt / 1_000)} eFt nettó bevétel (hitel nélkül)`;
+                el.outAnnualCashflow.textContent = `${formatCompactFt(res.annualCashflowFt, true)} / év`;
+
+                // Törlesztő és induló tőke
+                el.outMonthlyPayment.textContent = `${formatInt(res.monthlyPaymentFt)} Ft`;
+                el.outTotalRepaid.textContent = res.loanFt > 0
+                    ? `Teljes visszafizetés: ${formatDec(res.totalRepaidFt / 1_000_000, 2)} M Ft`
+                    : 'Nincs felvett hitel';
+
+                lastInitialCapitalFt = res.initialCapitalFt;
+                el.outInitialCapital.textContent = formatCompactFt(res.initialCapitalFt);
+                el.outInitialBreakdown.textContent = `${formatCompactFt(res.downFt)} önrész + ${formatCompactFt(res.activeUpfrontFt)} költség`;
+
+                // Időtáv
+                el.textHorizonYears.textContent = `${state.horizonYears} év`;
+                el.btnHorizonMinus.disabled = state.horizonYears <= MIN_HORIZON;
+                el.btnHorizonPlus.disabled = state.horizonYears >= MAX_HORIZON;
+
+                if (state.expandedYear && state.expandedYear > state.horizonYears) {
+                    state.expandedYear = null;
+                }
+                if (state.scrubYear && state.scrubYear > state.horizonYears) {
+                    state.scrubYear = null;
+                }
+
+                lastRows = res.rows;
+                persistActiveCalculation();
+
+                if (!el.notaryModal.classList.contains('hidden')) {
+                    populateNotaryModalBreakdown();
+                }
+
+                renderTable(res.rows);
+                renderChart(res.rows, res.initialCapitalFt);
+            }
+
+            // Éves táblázat és lenyitható sorok
+            const ROW_CLS_EXPANDED = 'bg-[#ECE8DF]/80 dark:bg-[#1E2025]';
+            const ROW_CLS_SCRUBBED = 'bg-[#ECE8DF]/45 dark:bg-[#1E2025]/55';
+            const ROW_CLS_IDLE = 'hover:bg-[#ECE8DF]/40 dark:hover:bg-[#1E2025]/45';
+
+            function renderTable(rows) {
+                const html = [];
+
+                for (const r of rows) {
+                    const isExpanded = state.expandedYear === r.year;
+                    const isScrubbed = state.scrubYear === r.year;
+                    const rowBg = isExpanded ? ROW_CLS_EXPANDED : (isScrubbed ? ROW_CLS_SCRUBBED : ROW_CLS_IDLE);
+
+                    const earnedClass = r.earnedMoneyFt >= 0
+                        ? 'text-[#141413] dark:text-[#ECE9E2]'
+                        : 'text-[#B84324] dark:text-[#DE613E]';
+
+                    const roiClass = r.annualRoiPct >= 0
+                        ? 'text-[#1F6E43] dark:text-[#4CC38A]'
+                        : 'text-[#B84324] dark:text-[#DE613E]';
+
+                    html.push(`
+                        <tr data-year="${r.year}" class="cursor-pointer transition-colors ${rowBg}">
+                            <td class="py-2.5 pl-3.5 pr-2 font-mono text-xs font-medium text-[#57544D] dark:text-[#9E9B93] whitespace-nowrap">
+                                <span class="inline-flex items-center gap-1">
+                                    <span class="inline-block w-2 text-[10px] text-[#858075] transition-transform ${isExpanded ? 'rotate-90 text-[#B84324] dark:text-[#DE613E]' : ''}">▸</span>
+                                    <span>${r.year}.</span>
+                                </span>
+                            </td>
+                            <td class="py-2.5 px-2 text-right font-mono text-xs sm:text-[13px] font-semibold text-[#141413] dark:text-[#ECE9E2] whitespace-nowrap">
+                                ${formatCompactFt(r.extractedWealthFt)}
+                            </td>
+                            <td class="py-2.5 px-2 text-right font-mono text-xs sm:text-[13px] ${earnedClass} whitespace-nowrap">
+                                ${formatCompactFt(r.earnedMoneyFt, true)}
+                            </td>
+                            <td class="py-2.5 pl-2 pr-3.5 text-right font-mono text-xs sm:text-[13px] font-semibold ${roiClass} whitespace-nowrap">
+                                ${r.annualRoiPct > 0 ? '+' : ''}${formatDec(r.annualRoiPct, 1)}%
+                            </td>
+                        </tr>
+                    `);
+
+                    if (isExpanded) {
+                        const vsBondClass = r.vsBondFt >= 0
+                            ? 'text-[#1F6E43] dark:text-[#4CC38A]'
+                            : 'text-[#B84324] dark:text-[#DE613E]';
+
+                        const sixthCell = state.bondEnabled
+                            ? `
+                                <div>
+                                    <div class="text-[10px] uppercase tracking-[0.05em] text-[#858075] dark:text-[#6D6B64]">Állampapírhoz képest (${formatDec(state.bondRatePct, 1, true)}%)</div>
+                                    <div class="mt-0.5 font-mono text-xs font-semibold ${vsBondClass}">${formatCompactFt(r.vsBondFt, true)}</div>
+                                </div>
+                            `
+                            : `
+                                <div>
+                                    <div class="text-[10px] uppercase tracking-[0.05em] text-[#858075] dark:text-[#6D6B64]">Állampapír (${formatDec(state.bondRatePct, 1, true)}%)</div>
+                                    <div class="mt-0.5 font-mono text-xs font-medium text-[#57544D] dark:text-[#9E9B93]">${formatCompactFt(r.bondWealthFt)}</div>
+                                </div>
+                            `;
+
+                        html.push(`
+                            <tr class="bg-[#ECE8DF]/45 dark:bg-[#1A1C21]">
+                                <td colspan="4" class="px-3.5 py-3 border-t border-dashed border-[#D6D0C4] dark:border-[#292C32]">
+                                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2.5">
+                                        <div>
+                                            <div class="text-[10px] uppercase tracking-[0.05em] text-[#858075] dark:text-[#6D6B64]">Ingatlan értéke</div>
+                                            <div class="mt-0.5 font-mono text-xs font-medium text-[#141413] dark:text-[#ECE9E2]">${formatCompactFt(r.propertyValFt)}</div>
+                                        </div>
+                                        <div>
+                                            <div class="text-[10px] uppercase tracking-[0.05em] text-[#858075] dark:text-[#6D6B64]">Fennálló hitel</div>
+                                            <div class="mt-0.5 font-mono text-xs font-medium text-[#B84324] dark:text-[#DE613E]">${formatCompactFt(r.remainingDebtFt)}</div>
+                                        </div>
+                                        <div>
+                                            <div class="text-[10px] uppercase tracking-[0.05em] text-[#858075] dark:text-[#6D6B64]">Nettó lakásvagyon</div>
+                                            <div class="mt-0.5 font-mono text-xs font-medium text-[#141413] dark:text-[#ECE9E2]">${formatCompactFt(r.netEquityFt)}</div>
+                                        </div>
+                                        <div>
+                                            <div class="text-[10px] uppercase tracking-[0.05em] text-[#858075] dark:text-[#6D6B64]">Kumulált cashflow</div>
+                                            <div class="mt-0.5 font-mono text-xs font-medium text-[#141413] dark:text-[#ECE9E2]">${formatCompactFt(r.cumCashflowFt, true)}</div>
+                                        </div>
+                                        <div>
+                                            <div class="text-[10px] uppercase tracking-[0.05em] text-[#858075] dark:text-[#6D6B64]">Törlesztett tőke</div>
+                                            <div class="mt-0.5 font-mono text-xs font-medium text-[#141413] dark:text-[#ECE9E2]">${formatCompactFt(r.principalPaidFt)}</div>
+                                        </div>
+                                        ${sixthCell}
+                                    </div>
+                                </td>
+                            </tr>
+                        `);
+                    }
+                }
+
+                el.roiTableBody.innerHTML = html.join('');
+            }
+
+            // Sorkiemelés frissítése a táblázat teljes újraépítése nélkül (grafikon pásztázáskor)
+            function syncScrubbedTableRow() {
+                const trs = el.roiTableBody.querySelectorAll('tr[data-year]');
+                for (const tr of trs) {
+                    const yr = parseInt(tr.getAttribute('data-year'), 10);
+                    const isExpanded = state.expandedYear === yr;
+                    const isScrubbed = state.scrubYear === yr;
+                    const rowBg = isExpanded ? ROW_CLS_EXPANDED : (isScrubbed ? ROW_CLS_SCRUBBED : ROW_CLS_IDLE);
+                    tr.className = `cursor-pointer transition-colors ${rowBg}`;
+                }
+            }
+
+            // Közös SVG tengely- és rácskirajzolás mindkét grafikonhoz
+            function buildChartAxesSvg({ width, height, pad, n, vals, isPercent }) {
+                let yMin = Math.min(...vals);
+                let yMax = Math.max(...vals);
+                if (Math.abs(yMax - yMin) < 1e-6) {
+                    yMax += 1;
+                    yMin -= 1;
+                }
+                const padRange = (yMax - yMin) * 0.085;
+                if (yMin < 0) yMin -= padRange * 0.6;
+                yMax += padRange;
+
+                const plotW = width - pad.left - pad.right;
+                const plotH = height - pad.top - pad.bottom;
+                const ySpan = (yMax - yMin) || 1;
+                const xForIndex = (idx) => n > 1
+                    ? pad.left + (idx / (n - 1)) * plotW
+                    : pad.left + plotW / 2;
+                const yForVal = (v) => pad.top + (1 - (v - yMin) / ySpan) * plotH;
+
+                const svgParts = [];
+                const tickCount = 4;
+                for (let t = 0; t <= tickCount; t++) {
+                    const val = yMin + (t / tickCount) * ySpan;
+                    const y = yForVal(val);
+                    const label = isPercent
+                        ? `${formatDec(val, Math.abs(val) >= 10 ? 0 : 1, true)}%`
+                        : formatAxisFt(val);
+
+                    svgParts.push(`
+                        <line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${width - pad.right}" y2="${y.toFixed(1)}"
+                            stroke="var(--chart-grid)" stroke-width="1" />
+                        <text x="${pad.left - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end"
+                            fill="var(--chart-label)" font-family="JetBrains Mono, monospace" font-size="10">
+                            ${label}
+                        </text>
+                    `);
+                }
+
+                if (yMin < 0 && yMax > 0) {
+                    const yZero = yForVal(0);
+                    svgParts.push(`
+                        <line x1="${pad.left}" y1="${yZero.toFixed(1)}" x2="${width - pad.right}" y2="${yZero.toFixed(1)}"
+                            stroke="var(--chart-zero)" stroke-width="1.1" />
+                    `);
+                }
+
+                const xLabelYears = [1];
+                const step = n <= 12 ? 2 : 5;
+                for (let y = step; y < n; y += step) {
+                    if (y - 1 >= 2 && n - y >= 2) xLabelYears.push(y);
+                }
+                if (n > 1) xLabelYears.push(n);
+
+                for (const yr of xLabelYears) {
+                    const x = xForIndex(yr - 1);
+                    svgParts.push(`
+                        <text x="${x.toFixed(1)}" y="${height - 6}" text-anchor="middle"
+                            fill="var(--chart-label)" font-family="JetBrains Mono, monospace" font-size="10">
+                            ${yr}. év
+                        </text>
+                    `);
+                }
+
+                return { yMin, yMax, xForIndex, yForVal, svgParts };
+            }
+
+            function updateChartReadout(rows) {
+                if (!rows.length) return;
+                const activeYear = state.scrubYear || state.expandedYear || rows[rows.length - 1].year;
+                const row = rows[Math.min(rows.length - 1, Math.max(0, activeYear - 1))];
+
+                const bondChipHtml = state.bondEnabled
+                    ? `
+                        <button type="button" data-open-bond-modal="1"
+                            class="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-[3px] border border-[#235B8C]/35 dark:border-[#68A8DE]/35 bg-[#235B8C]/10 dark:bg-[#68A8DE]/10 text-[#235B8C] dark:text-[#68A8DE] hover:border-[#235B8C] dark:hover:border-[#68A8DE] transition-colors"
+                            title="Állampapír referencia beállítása">
+                            <span class="w-2.5 border-t-2 border-dashed" style="border-color:var(--chart-bond)"></span>
+                            <span>Állampapír (${formatDec(state.bondRatePct, 1, true)}%): <strong>${state.chartMode === 'wealth' ? formatCompactFt(row.bondWealthFt) : formatDec(state.bondRatePct, 1) + '%/év'}</strong></span>
+                        </button>
+                    `
+                    : `
+                        <button type="button" data-open-bond-modal="1"
+                            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] border border-dashed border-[#B9B2A5] dark:border-[#3A3E47] text-[#858075] dark:text-[#8C8981] hover:text-[#141413] dark:hover:text-[#ECE9E2] hover:border-[#57544D] transition-colors"
+                            title="Állampapír referencia megjelenítése">
+                            <span>+ Állampapír</span>
+                        </button>
+                    `;
+
+                if (state.chartMode === 'wealth') {
+                    el.chartReadout.innerHTML = `
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span class="font-semibold text-[#141413] dark:text-[#ECE9E2]">${row.year}. év</span>
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full" style="background:var(--chart-wealth)"></span>
+                                <span class="text-[#57544D] dark:text-[#9E9B93]">Vagyon:</span>
+                                <strong class="text-[#141413] dark:text-[#ECE9E2]">${formatCompactFt(row.extractedWealthFt)}</strong>
+                            </span>
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full" style="background:var(--chart-debt)"></span>
+                                <span class="text-[#57544D] dark:text-[#9E9B93]">Hitel:</span>
+                                <strong class="text-[#141413] dark:text-[#ECE9E2]">${formatCompactFt(row.remainingDebtFt)}</strong>
+                            </span>
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full" style="background:var(--chart-cash)"></span>
+                                <span class="text-[#57544D] dark:text-[#9E9B93]">Cashflow:</span>
+                                <strong class="text-[#141413] dark:text-[#ECE9E2]">${formatCompactFt(row.cumCashflowFt, true)}</strong>
+                            </span>
+                        </div>
+                        <div>${bondChipHtml}</div>
+                    `;
+                } else {
+                    let peakRow = rows[0];
+                    for (const item of rows) {
+                        if (item.annualRoiPct > peakRow.annualRoiPct) peakRow = item;
+                    }
+                    el.chartReadout.innerHTML = `
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span class="font-semibold text-[#141413] dark:text-[#ECE9E2]">${row.year}. év</span>
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full" style="background:var(--chart-wealth)"></span>
+                                <span class="text-[#57544D] dark:text-[#9E9B93]">Éves hozam:</span>
+                                <strong class="text-[#141413] dark:text-[#ECE9E2]">${row.annualRoiPct > 0 ? '+' : ''}${formatDec(row.annualRoiPct, 2)}%/év</strong>
+                            </span>
+                            <span class="text-[#858075] dark:text-[#8C8981]">
+                                Csúcs: ${peakRow.year}. év (${peakRow.annualRoiPct > 0 ? '+' : ''}${formatDec(peakRow.annualRoiPct, 1)}%)
+                            </span>
+                        </div>
+                        <div>${bondChipHtml}</div>
+                    `;
+                }
+            }
+
+            function renderChart(rows, initialCapitalFt) {
+                if (!rows.length) return;
+                updateChartReadout(rows);
+
+                const width = Math.max(280, el.chartContainer.clientWidth || 560);
+                const isNarrow = width < 430;
+                const height = isNarrow ? 205 : 230;
+                const pad = { top: 12, right: 12, bottom: 24, left: isNarrow ? 44 : 50 };
+
+                el.roiChartSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+                el.roiChartSvg.setAttribute('height', String(height));
+
+                const n = rows.length;
+                const activeYear = state.scrubYear || state.expandedYear || rows[n - 1].year;
+                const activeIdx = Math.min(n - 1, Math.max(0, activeYear - 1));
+                const activeRow = rows[activeIdx];
+
+                const vals = state.chartMode === 'wealth' ? [0, initialCapitalFt] : [0];
+                if (state.chartMode === 'wealth') {
+                    for (const r of rows) {
+                        vals.push(r.extractedWealthFt, r.remainingDebtFt, r.cumCashflowFt);
+                        if (state.bondEnabled) vals.push(r.bondWealthFt);
+                    }
+                } else {
+                    if (state.bondEnabled) vals.push(state.bondRatePct);
+                    for (const r of rows) vals.push(r.annualRoiPct);
+                }
+
+                const { yMin, xForIndex, yForVal, svgParts } = buildChartAxesSvg({
+                    width,
+                    height,
+                    pad,
+                    n,
+                    vals,
+                    isPercent: state.chartMode === 'roi'
+                });
+
+                const buildPath = (getter) => rows
+                    .map((r, i) => `${i === 0 ? 'M' : 'L'}${xForIndex(i).toFixed(1)},${yForVal(getter(r)).toFixed(1)}`)
+                    .join(' ');
+
+                if (state.chartMode === 'wealth') {
+                    const yInit = yForVal(initialCapitalFt);
+                    svgParts.push(`
+                        <line x1="${pad.left}" y1="${yInit.toFixed(1)}" x2="${width - pad.right}" y2="${yInit.toFixed(1)}"
+                            stroke="var(--chart-base)" stroke-width="1" stroke-dasharray="2 3" opacity="0.75" />
+                    `);
+
+                    const wealthPath = buildPath((r) => r.extractedWealthFt);
+                    const yBase = yForVal(Math.max(0, yMin));
+                    const areaPath = `${wealthPath} L${xForIndex(n - 1).toFixed(1)},${yBase.toFixed(1)} L${xForIndex(0).toFixed(1)},${yBase.toFixed(1)} Z`;
+                    svgParts.push(`
+                        <path d="${areaPath}" fill="var(--chart-wealth)" fill-opacity="0.08" />
+                        <path d="${buildPath((r) => r.cumCashflowFt)}" fill="none"
+                            stroke="var(--chart-cash)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="${buildPath((r) => r.remainingDebtFt)}" fill="none"
+                            stroke="var(--chart-debt)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                    `);
+
+                    if (state.bondEnabled) {
+                        svgParts.push(`
+                            <path d="${buildPath((r) => r.bondWealthFt)}" fill="none"
+                                stroke="var(--chart-bond)" stroke-width="1.8" stroke-dasharray="5 3.5" stroke-linecap="round" stroke-linejoin="round" />
+                        `);
+                    }
+
+                    svgParts.push(`
+                        <path d="${wealthPath}" fill="none"
+                            stroke="var(--chart-wealth)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+                    `);
+
+                    const cx = xForIndex(activeIdx);
+                    svgParts.push(`
+                        <line x1="${cx.toFixed(1)}" y1="${pad.top}" x2="${cx.toFixed(1)}" y2="${(height - pad.bottom).toFixed(1)}"
+                            stroke="var(--chart-zero)" stroke-width="1" stroke-dasharray="2 2" />
+                        <circle cx="${cx.toFixed(1)}" cy="${yForVal(activeRow.cumCashflowFt).toFixed(1)}" r="3"
+                            fill="var(--chart-cash)" stroke="var(--chart-surface)" stroke-width="1.5" />
+                        <circle cx="${cx.toFixed(1)}" cy="${yForVal(activeRow.remainingDebtFt).toFixed(1)}" r="3"
+                            fill="var(--chart-debt)" stroke="var(--chart-surface)" stroke-width="1.5" />
+                    `);
+                    if (state.bondEnabled) {
+                        svgParts.push(`
+                            <circle cx="${cx.toFixed(1)}" cy="${yForVal(activeRow.bondWealthFt).toFixed(1)}" r="3.4"
+                                fill="var(--chart-bond)" stroke="var(--chart-surface)" stroke-width="1.5" />
+                        `);
+                    }
+                    svgParts.push(`
+                        <circle cx="${cx.toFixed(1)}" cy="${yForVal(activeRow.extractedWealthFt).toFixed(1)}" r="4.2"
+                            fill="var(--chart-wealth)" stroke="var(--chart-surface)" stroke-width="1.8" />
+                    `);
+                } else {
+                    if (state.bondEnabled) {
+                        const yBond = yForVal(state.bondRatePct);
+                        svgParts.push(`
+                            <line x1="${pad.left}" y1="${yBond.toFixed(1)}" x2="${width - pad.right}" y2="${yBond.toFixed(1)}"
+                                stroke="var(--chart-bond)" stroke-width="1.7" stroke-dasharray="5 3.5" />
+                        `);
+                    }
+
+                    const roiPath = buildPath((r) => r.annualRoiPct);
+                    const yBase = yForVal(Math.max(0, yMin));
+                    const areaPath = `${roiPath} L${xForIndex(n - 1).toFixed(1)},${yBase.toFixed(1)} L${xForIndex(0).toFixed(1)},${yBase.toFixed(1)} Z`;
+                    svgParts.push(`
+                        <path d="${areaPath}" fill="var(--chart-wealth)" fill-opacity="0.08" />
+                        <path d="${roiPath}" fill="none"
+                            stroke="var(--chart-wealth)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" />
+                    `);
+
+                    let peakIdx = 0;
+                    for (let i = 1; i < n; i++) {
+                        if (rows[i].annualRoiPct > rows[peakIdx].annualRoiPct) peakIdx = i;
+                    }
+                    svgParts.push(`
+                        <circle cx="${xForIndex(peakIdx).toFixed(1)}" cy="${yForVal(rows[peakIdx].annualRoiPct).toFixed(1)}" r="3.2"
+                            fill="var(--chart-surface)" stroke="var(--chart-wealth)" stroke-width="1.8" />
+                    `);
+
+                    const cx = xForIndex(activeIdx);
+                    svgParts.push(`
+                        <line x1="${cx.toFixed(1)}" y1="${pad.top}" x2="${cx.toFixed(1)}" y2="${(height - pad.bottom).toFixed(1)}"
+                            stroke="var(--chart-zero)" stroke-width="1" stroke-dasharray="2 2" />
+                        <circle cx="${cx.toFixed(1)}" cy="${yForVal(activeRow.annualRoiPct).toFixed(1)}" r="4.2"
+                            fill="var(--chart-wealth)" stroke="var(--chart-surface)" stroke-width="1.8" />
+                    `);
+                }
+
+                el.roiChartSvg.innerHTML = svgParts.join('');
+            }
+
+            // Egér- és érintésalapú év-feloldás és eseménykötés grafikonokhoz
+            function resolveYearFromClientX(clientX, svgEl, totalYears, narrowPad = 44, widePad = 50) {
+                if (!totalYears) return null;
+                const rect = svgEl.getBoundingClientRect();
+                if (!rect.width) return null;
+                const padLeft = rect.width < 430 ? narrowPad : widePad;
+                const padRight = 12;
+                const plotW = Math.max(1, rect.width - padLeft - padRight);
+                const relX = Math.min(plotW, Math.max(0, clientX - rect.left - padLeft));
+                const ratio = totalYears > 1 ? relX / plotW : 0;
+                return Math.min(totalYears, Math.max(1, Math.round(ratio * (totalYears - 1)) + 1));
+            }
+
+            function bindChartInteractions({ container, svgEl, getTotalYears, narrowPad, widePad, onYearHover, onLeave, onYearClick }) {
+                let touchMoved = false;
+
+                container.addEventListener('mousemove', (e) => {
+                    const yr = resolveYearFromClientX(e.clientX, svgEl, getTotalYears(), narrowPad, widePad);
+                    if (yr) onYearHover(yr);
+                });
+
+                container.addEventListener('mouseleave', () => {
+                    onLeave();
+                });
+
+                container.addEventListener('touchstart', (e) => {
+                    touchMoved = false;
+                    if (e.touches.length === 1) {
+                        const yr = resolveYearFromClientX(e.touches[0].clientX, svgEl, getTotalYears(), narrowPad, widePad);
+                        if (yr) onYearHover(yr);
+                    }
+                }, { passive: true });
+
+                container.addEventListener('touchmove', (e) => {
+                    touchMoved = true;
+                    if (e.touches.length === 1) {
+                        const yr = resolveYearFromClientX(e.touches[0].clientX, svgEl, getTotalYears(), narrowPad, widePad);
+                        if (yr) onYearHover(yr);
+                    }
+                }, { passive: true });
+
+                if (onYearClick) {
+                    container.addEventListener('click', (e) => {
+                        if (touchMoved) {
+                            touchMoved = false;
+                            return;
+                        }
+                        const yr = resolveYearFromClientX(e.clientX, svgEl, getTotalYears(), narrowPad, widePad);
+                        if (yr) onYearClick(yr);
+                    });
+                }
+            }
+
+            function wireModalDismiss(modalEl, closeFn, ...buttons) {
+                for (const btn of buttons) {
+                    btn.addEventListener('click', closeFn);
+                }
+                modalEl.addEventListener('click', (e) => {
+                    if (!e.target.closest('[data-modal-card]')) closeFn();
+                });
+            }
+
+            // Oldalnavigáció
+            function switchPage(page) {
+                state.activePage = page;
+                disarmDeleteTab();
+
+                el.pageCalc.classList.toggle('hidden', page !== 'calc');
+                el.pageCompare.classList.toggle('hidden', page !== 'compare');
+                el.pageSettings.classList.toggle('hidden', page !== 'settings');
+
+                setSegmentActive(el.navBtnCalc, page === 'calc');
+                setSegmentActive(el.navBtnCompare, page === 'compare');
+                setSegmentActive(el.navBtnSettings, page === 'settings');
+
+                if (page === 'calc') {
+                    calculateAndRender();
+                } else if (page === 'compare') {
+                    if (!state.compareHorizonTouched) {
+                        state.compareHorizon = state.horizonYears;
+                    }
+                    renderComparePage();
+                } else if (page === 'settings') {
+                    populateSettingsForm();
+                }
+            }
+
+            el.navBtnCalc.addEventListener('click', () => switchPage('calc'));
+            el.navBtnCompare.addEventListener('click', () => switchPage('compare'));
+            el.navBtnSettings.addEventListener('click', () => switchPage('settings'));
+
+            // Számítás fülek, mentés, átnevezés, duplikálás és törlés
+            function switchCalcTab(tabId) {
+                if (tabId === store.activeTabId) return;
+                disarmDeleteTab();
+                store.activeTabId = tabId;
+                state.expandedYear = null;
+                state.scrubYear = null;
+                loadCalcDataIntoInputs(getActiveCalcObject());
+                renderCalcTabs();
+                calculateAndRender();
+            }
+
+            el.calcTabsList.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-tab-id]');
+                if (!btn) return;
+                const tabId = btn.getAttribute('data-tab-id');
+                if (tabId) switchCalcTab(tabId);
+            });
+
+            el.btnResetCalc.addEventListener('click', () => {
+                disarmDeleteTab();
+                state.expandedYear = null;
+                state.scrubYear = null;
+                loadCalcDataIntoInputs(store.customDefaults);
+                calculateAndRender();
+            });
+
+            function openSaveCalcModal(mode) {
+                disarmDeleteTab();
+                state.saveModalMode = mode;
+                if (mode === 'rename') {
+                    const currentSaved = store.savedCalcs.find((c) => c.id === store.activeTabId);
+                    if (!currentSaved) return;
+                    el.saveCalcModalTitle.textContent = 'Számítás átnevezése';
+                    el.inputCalcName.value = currentSaved.name;
+                } else {
+                    const currentSaved = state.activePage === 'calc' && store.activeTabId !== 'current'
+                        ? store.savedCalcs.find((c) => c.id === store.activeTabId)
+                        : null;
+                    if (currentSaved) {
+                        el.saveCalcModalTitle.textContent = 'Számítás duplikálása';
+                        el.inputCalcName.value = `${currentSaved.name} (2)`;
+                    } else {
+                        const snap = state.activePage === 'compare'
+                            ? sanitizeCalcData(store.currentCalc, store.customDefaults)
+                            : snapshotInputsToCalcData();
+                        el.saveCalcModalTitle.textContent = 'Számítás mentése';
+                        el.inputCalcName.value = `${formatDec(snap.priceM, 1, true)} M Ft · ${formatInt(snap.rentEft)} eFt/hó`;
+                    }
+                }
+                el.saveCalcModal.classList.remove('hidden');
+                setTimeout(() => {
+                    el.inputCalcName.focus();
+                    el.inputCalcName.select();
+                }, 20);
+            }
+
+            function closeSaveCalcModal() {
+                el.saveCalcModal.classList.add('hidden');
+            }
+
+            el.btnSaveCalc.addEventListener('click', () => openSaveCalcModal('create'));
+            el.btnRenameTab.addEventListener('click', () => openSaveCalcModal('rename'));
+            el.btnCompareSaveCurrent.addEventListener('click', () => openSaveCalcModal('create'));
+            wireModalDismiss(el.saveCalcModal, closeSaveCalcModal, el.btnSaveCalcClose, el.btnSaveCalcCancel);
+
+            el.saveCalcForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const fallbackName = `Lakás #${store.savedCalcs.length + 1}`;
+                const cleanName = el.inputCalcName.value.trim() || fallbackName;
+                let createdTabId = null;
+
+                if (state.saveModalMode === 'rename') {
+                    const target = store.savedCalcs.find((c) => c.id === store.activeTabId);
+                    if (target) target.name = cleanName;
+                } else {
+                    const sourceData = state.activePage === 'compare'
+                        ? sanitizeCalcData(store.currentCalc, store.customDefaults)
+                        : snapshotInputsToCalcData();
+                    createdTabId = 'calc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+                    store.savedCalcs.push({
+                        id: createdTabId,
+                        name: cleanName,
+                        data: sourceData
+                    });
+                    if (state.activePage === 'calc' && store.activeTabId !== 'current') {
+                        store.activeTabId = createdTabId;
+                    }
+                }
+
+                saveStore();
+                closeSaveCalcModal();
+                renderCalcTabs();
+
+                if (createdTabId && state.activePage === 'calc') {
+                    const newTabBtn = el.calcTabsList.querySelector(`[data-tab-id="${createdTabId}"]`);
+                    if (newTabBtn && newTabBtn.scrollIntoView) {
+                        newTabBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+                    }
+                }
+
+                if (state.activePage === 'compare') {
+                    renderComparePage();
+                }
+            });
+
+            el.btnDeleteTab.addEventListener('click', () => {
+                if (store.activeTabId === 'current') return;
+                if (state.deleteArmed) {
+                    const delId = store.activeTabId;
+                    store.savedCalcs = store.savedCalcs.filter((c) => c.id !== delId);
+                    delete state.compareHiddenIds[delId];
+                    store.activeTabId = 'current';
+                    disarmDeleteTab();
+                    loadCalcDataIntoInputs(store.currentCalc);
+                    saveStore();
+                    renderCalcTabs();
+                    calculateAndRender();
+                } else {
+                    state.deleteArmed = true;
+                    syncDeleteBtnUi();
+                    if (deleteArmTimer) clearTimeout(deleteArmTimer);
+                    deleteArmTimer = setTimeout(disarmDeleteTab, 4500);
+                }
+            });
+
+            document.addEventListener('click', (e) => {
+                if (state.deleteArmed && !e.target.closest('#btnDeleteTab')) {
+                    disarmDeleteTab();
+                }
+            });
+
+            // Összehasonlítás oldal
+            function getAllScenariosForCompare() {
+                const isDark = document.documentElement.classList.contains('dark');
+                const items = [
+                    { id: 'current', name: 'Jelenlegi', data: store.currentCalc, isCurrent: true },
+                    ...store.savedCalcs.map((c) => ({ id: c.id, name: c.name, data: c.data, isCurrent: false }))
+                ];
+                return items.map((item, idx) => {
+                    const swatch = SCENARIO_PALETTE[idx % SCENARIO_PALETTE.length];
+                    return {
+                        ...item,
+                        color: isDark ? swatch.dark : swatch.light,
+                        visible: !state.compareHiddenIds[item.id],
+                        computed: computeScenario(item.data, state.compareHorizon)
+                    };
+                });
+            }
+
+            function renderComparePage() {
+                el.compareEmptyHint.classList.toggle('hidden', store.savedCalcs.length > 0);
+                el.textCmpHorizonYears.textContent = `${state.compareHorizon} év`;
+                el.btnCmpHorizonMinus.disabled = state.compareHorizon <= MIN_HORIZON;
+                el.btnCmpHorizonPlus.disabled = state.compareHorizon >= MAX_HORIZON;
+
+                if (state.compareScrubYear && state.compareScrubYear > state.compareHorizon) {
+                    state.compareScrubYear = null;
+                }
+
+                let scenarios = getAllScenariosForCompare();
+                if (!scenarios.some((s) => s.visible) && scenarios.length > 0) {
+                    state.compareHiddenIds = {};
+                    scenarios = getAllScenariosForCompare();
+                }
+
+                el.comparePillsList.innerHTML = scenarios.map((s) => {
+                    const activeCls = s.visible
+                        ? 'bg-[#FAF8F4] dark:bg-[#1E2025] border-[#B9B2A5] dark:border-[#3A3E47] text-[#141413] dark:text-[#ECE9E2]'
+                        : 'bg-transparent border-dashed border-[#D6D0C4] dark:border-[#292C32] text-[#858075] dark:text-[#6D6B64] opacity-65';
+                    return `
+                        <button type="button" data-cmp-toggle="${escapeHtml(s.id)}"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[3px] border font-mono text-xs font-medium transition-all ${activeCls}">
+                            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${s.color}"></span>
+                            <span class="max-w-[150px] truncate">${escapeHtml(s.name)}</span>
+                        </button>
+                    `;
+                }).join('');
+
+                const visibleScenarios = scenarios.filter((s) => s.visible);
+                const evalYear = state.compareScrubYear || state.compareHorizon;
+
+                renderCompareChart(visibleScenarios, evalYear);
+                renderCompareTable(visibleScenarios, evalYear);
+            }
+
+            function renderCompareChart(scenarios, evalYear) {
+                if (!scenarios.length) return;
+                const n = state.compareHorizon;
+                const activeIdx = Math.min(n - 1, Math.max(0, evalYear - 1));
+
+                const metricVal = (row) => {
+                    if (state.compareMode === 'profit') return row.earnedMoneyFt;
+                    if (state.compareMode === 'roi') return row.annualRoiPct;
+                    return row.extractedWealthFt;
+                };
+
+                const formatMetric = (val) => {
+                    if (state.compareMode === 'roi') {
+                        return `${val > 0 ? '+' : ''}${formatDec(val, 2)}%/év`;
+                    }
+                    return formatCompactFt(val, state.compareMode === 'profit');
+                };
+
+                el.compareChartReadout.innerHTML = [
+                    `<span class="font-semibold text-[#141413] dark:text-[#ECE9E2]">${evalYear}. év</span>`,
+                    ...scenarios.map((s) => {
+                        const row = s.computed.rows[activeIdx];
+                        return `
+                            <span class="inline-flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full" style="background:${s.color}"></span>
+                                <span class="text-[#57544D] dark:text-[#9E9B93]">${escapeHtml(s.name)}:</span>
+                                <strong class="text-[#141413] dark:text-[#ECE9E2]">${formatMetric(metricVal(row))}</strong>
+                            </span>
+                        `;
+                    })
+                ].join('');
+
+                const width = Math.max(280, el.compareChartContainer.clientWidth || 640);
+                const isNarrow = width < 430;
+                const height = isNarrow ? 215 : 245;
+                const pad = { top: 14, right: 12, bottom: 24, left: isNarrow ? 46 : 54 };
+
+                el.compareChartSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+                el.compareChartSvg.setAttribute('height', String(height));
+
+                const vals = [0];
+                for (const s of scenarios) {
+                    for (const r of s.computed.rows) {
+                        vals.push(metricVal(r));
+                    }
+                }
+
+                const { xForIndex, yForVal, svgParts } = buildChartAxesSvg({
+                    width,
+                    height,
+                    pad,
+                    n,
+                    vals,
+                    isPercent: state.compareMode === 'roi'
+                });
+
+                for (const s of scenarios) {
+                    const path = s.computed.rows
+                        .map((r, i) => `${i === 0 ? 'M' : 'L'}${xForIndex(i).toFixed(1)},${yForVal(metricVal(r)).toFixed(1)}`)
+                        .join(' ');
+                    svgParts.push(`
+                        <path d="${path}" fill="none" stroke="${s.color}" stroke-width="2.2"
+                            stroke-linecap="round" stroke-linejoin="round" />
+                    `);
+                }
+
+                const cx = xForIndex(activeIdx);
+                svgParts.push(`
+                    <line x1="${cx.toFixed(1)}" y1="${pad.top}" x2="${cx.toFixed(1)}" y2="${(height - pad.bottom).toFixed(1)}"
+                        stroke="var(--chart-zero)" stroke-width="1" stroke-dasharray="2 2" />
+                `);
+
+                for (const s of scenarios) {
+                    const val = metricVal(s.computed.rows[activeIdx]);
+                    svgParts.push(`
+                        <circle cx="${cx.toFixed(1)}" cy="${yForVal(val).toFixed(1)}" r="3.8"
+                            fill="${s.color}" stroke="var(--chart-surface)" stroke-width="1.7" />
+                    `);
+                }
+
+                el.compareChartSvg.innerHTML = svgParts.join('');
+            }
+
+            function renderCompareTable(scenarios, evalYear) {
+                const idx = Math.min(state.compareHorizon - 1, Math.max(0, evalYear - 1));
+
+                el.compareTableHead.innerHTML = `
+                    <tr class="border-b border-[#D6D0C4] dark:border-[#292C32] bg-[#ECE8DF]/55 dark:bg-[#1E2025]/70 font-mono text-[11px] text-[#57544D] dark:text-[#9E9B93]">
+                        <th class="sticky left-0 z-10 bg-[#EFECE4] dark:bg-[#1B1D22] py-2.5 pl-4 pr-3 font-medium uppercase tracking-[0.06em]">
+                            Mutató
+                        </th>
+                        ${scenarios.map((s) => `
+                            <th class="py-2.5 px-3.5 text-right font-semibold text-[#141413] dark:text-[#ECE9E2] whitespace-nowrap">
+                                <button type="button" data-jump-tab="${escapeHtml(s.id)}" title="Megnyitás a kalkulátorban"
+                                    class="inline-flex items-center justify-end gap-1.5 hover:underline">
+                                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${s.color}"></span>
+                                    <span>${escapeHtml(s.name)}</span>
+                                </button>
+                            </th>
+                        `).join('')}
+                    </tr>
+                `;
+
+                // Csak akkor emeli ki a legjobbat, ha ténylegesen van eltérés a számítások között
+                const pickWinner = (getter, preferMin = false, eps = 1) => {
+                    if (scenarios.length < 2) return null;
+                    const values = scenarios.map(getter);
+                    const min = Math.min(...values);
+                    const max = Math.max(...values);
+                    if (max - min <= eps) return null;
+                    return preferMin ? min : max;
+                };
+
+                const bestInitCap = pickWinner((s) => s.computed.initialCapitalFt, true, 1);
+                const bestCashflow = pickWinner((s) => s.computed.monthlyCashflowFt, false, 1);
+                const bestWealth = pickWinner((s) => s.computed.rows[idx].extractedWealthFt, false, 1);
+                const bestEarned = pickWinner((s) => s.computed.rows[idx].earnedMoneyFt, false, 1);
+                const bestRoi = pickWinner((s) => s.computed.rows[idx].annualRoiPct, false, 0.01);
+
+                const rowHtml = (label, renderCell, isSectionStart = false) => `
+                    <tr class="${isSectionStart ? 'border-t-2 border-[#D6D0C4] dark:border-[#292C32]' : ''} hover:bg-[#ECE8DF]/35 dark:hover:bg-[#1E2025]/40 transition-colors">
+                        <td class="sticky left-0 z-10 bg-[#FAF8F4] dark:bg-[#16181B] py-2.5 pl-4 pr-3 text-xs text-[#57544D] dark:text-[#9E9B93] whitespace-nowrap border-r border-[#D6D0C4]/50 dark:border-[#292C32]/60">
+                            ${label}
+                        </td>
+                        ${scenarios.map((s) => `
+                            <td class="py-2.5 px-3.5 text-right font-mono text-xs sm:text-[13px] whitespace-nowrap">
+                                ${renderCell(s)}
+                            </td>
+                        `).join('')}
+                    </tr>
+                `;
+
+                const rowsOut = [
+                    rowHtml('Vételár', (s) => `${formatDec(s.computed.priceM, 2, true)} M Ft`),
+                    rowHtml('Önrész / Hitel', (s) => `${formatDec(s.computed.downFt / 1_000_000, 1)} M / ${formatDec(s.computed.loanFt / 1_000_000, 1)} M`),
+                    rowHtml('Kamat · Futamidő', (s) => `${formatDec(s.computed.annualRatePct, 2, true)}% · ${s.computed.termYears} év`),
+                    rowHtml('Induló tőke', (s) => {
+                        const isBest = bestInitCap !== null && Math.abs(s.computed.initialCapitalFt - bestInitCap) <= 1;
+                        return `<span class="${isBest ? 'font-semibold underline decoration-[#1F6E43] dark:decoration-[#4CC38A] underline-offset-4' : ''}">${formatCompactFt(s.computed.initialCapitalFt)}</span>`;
+                    }),
+                    rowHtml('Havi törlesztő', (s) => `${formatInt(s.computed.monthlyPaymentFt)} Ft`),
+                    rowHtml('Nettó bérleti díj', (s) => `${formatInt(s.computed.netMonthlyRentFt)} Ft/hó`),
+                    rowHtml('Havi cashflow', (s) => {
+                        const cf = s.computed.monthlyCashflowFt;
+                        const colorCls = cf > 50
+                            ? 'text-[#1F6E43] dark:text-[#4CC38A]'
+                            : cf < -50
+                                ? 'text-[#B84324] dark:text-[#DE613E]'
+                                : '';
+                        const isBest = bestCashflow !== null && Math.abs(cf - bestCashflow) <= 1;
+                        return `<span class="font-semibold ${colorCls} ${isBest ? 'underline underline-offset-4' : ''}">${cf > 0 ? '+' : ''}${formatInt(cf)} Ft</span>`;
+                    }),
+                    rowHtml(`Ingatlan értéke (${evalYear}. év)`, (s) => formatCompactFt(s.computed.rows[idx].propertyValFt), true),
+                    rowHtml(`Fennálló hitel (${evalYear}. év)`, (s) => `<span class="text-[#B84324] dark:text-[#DE613E]">${formatCompactFt(s.computed.rows[idx].remainingDebtFt)}</span>`),
+                    rowHtml(`Kivett vagyon (${evalYear}. év)`, (s) => {
+                        const v = s.computed.rows[idx].extractedWealthFt;
+                        const isBest = bestWealth !== null && Math.abs(v - bestWealth) <= 1;
+                        return `<span class="font-semibold ${isBest ? 'underline decoration-[#1F6E43] dark:decoration-[#4CC38A] underline-offset-4' : ''}">${formatCompactFt(v)}</span>`;
+                    }),
+                    rowHtml(`Keresett pénz (${evalYear}. év)`, (s) => {
+                        const v = s.computed.rows[idx].earnedMoneyFt;
+                        const isBest = bestEarned !== null && Math.abs(v - bestEarned) <= 1;
+                        const cls = v < 0 ? 'text-[#B84324] dark:text-[#DE613E]' : '';
+                        return `<span class="font-semibold ${cls} ${isBest ? 'underline decoration-[#1F6E43] dark:decoration-[#4CC38A] underline-offset-4' : ''}">${formatCompactFt(v, true)}</span>`;
+                    }),
+                    rowHtml(`Éves hozam (${evalYear}. év)`, (s) => {
+                        const v = s.computed.rows[idx].annualRoiPct;
+                        const isBest = bestRoi !== null && Math.abs(v - bestRoi) <= 0.01;
+                        const cls = v >= 0 ? 'text-[#1F6E43] dark:text-[#4CC38A]' : 'text-[#B84324] dark:text-[#DE613E]';
+                        return `<span class="font-semibold ${cls} ${isBest ? 'underline underline-offset-4' : ''}">${v > 0 ? '+' : ''}${formatDec(v, 2)}%</span>`;
+                    })
+                ];
+
+                el.compareTableBody.innerHTML = rowsOut.join('');
+            }
+
+            el.comparePillsList.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-cmp-toggle]');
+                if (!btn) return;
+                const id = btn.getAttribute('data-cmp-toggle');
+                if (!id) return;
+                const scenarios = getAllScenariosForCompare();
+                const visibleCount = scenarios.filter((s) => s.visible).length;
+                if (!state.compareHiddenIds[id] && visibleCount <= 1) return;
+                state.compareHiddenIds[id] = !state.compareHiddenIds[id];
+                renderComparePage();
+            });
+
+            el.compareTableHead.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-jump-tab]');
+                if (!btn) return;
+                const tabId = btn.getAttribute('data-jump-tab');
+                if (!tabId) return;
+                store.activeTabId = tabId;
+                loadCalcDataIntoInputs(getActiveCalcObject());
+                renderCalcTabs();
+                switchPage('calc');
+            });
+
+            function setCompareMode(mode) {
+                state.compareMode = mode;
+                setSegmentActive(el.btnCmpModeWealth, mode === 'wealth');
+                setSegmentActive(el.btnCmpModeProfit, mode === 'profit');
+                setSegmentActive(el.btnCmpModeRoi, mode === 'roi');
+                renderComparePage();
+            }
+
+            el.btnCmpModeWealth.addEventListener('click', () => setCompareMode('wealth'));
+            el.btnCmpModeProfit.addEventListener('click', () => setCompareMode('profit'));
+            el.btnCmpModeRoi.addEventListener('click', () => setCompareMode('roi'));
+
+            el.btnCmpHorizonMinus.addEventListener('click', () => {
+                state.compareHorizonTouched = true;
+                state.compareHorizon = stepHorizon(state.compareHorizon, -1);
+                renderComparePage();
+            });
+
+            el.btnCmpHorizonPlus.addEventListener('click', () => {
+                state.compareHorizonTouched = true;
+                state.compareHorizon = stepHorizon(state.compareHorizon, 1);
+                renderComparePage();
+            });
+
+            bindChartInteractions({
+                container: el.compareChartContainer,
+                svgEl: el.compareChartSvg,
+                getTotalYears: () => state.compareHorizon,
+                narrowPad: 46,
+                widePad: 54,
+                onYearHover: (yr) => {
+                    if (yr !== state.compareScrubYear) {
+                        state.compareScrubYear = yr;
+                        renderComparePage();
+                    }
+                },
+                onLeave: () => {
+                    if (state.compareScrubYear !== null) {
+                        state.compareScrubYear = null;
+                        renderComparePage();
+                    }
+                }
+            });
+
+            // Beállítások oldal
+            for (const btn of [el.btnThemeSystem, el.btnThemeLight, el.btnThemeDark]) {
+                btn.addEventListener('click', () => {
+                    const val = btn.getAttribute('data-theme-val');
+                    if (val) {
+                        store.theme = val;
+                        saveStore();
+                        applyTheme();
+                    }
+                });
+            }
+
+            function populateSettingsForm() {
+                const d = store.customDefaults;
+                el.defPrice.value = formatInput(d.priceM, 2);
+                el.defAppreciation.value = formatInput(d.appreciationPct, 2);
+                el.defDownPct.value = formatInput(d.downMode === 'pct' ? d.downVal : (d.priceM > 0 ? (d.downVal / d.priceM) * 100 : 20), 1);
+                el.defRate.value = formatInput(d.ratePct, 2);
+                el.defTerm.value = String(Math.round(d.termYears));
+                el.defRent.value = formatInput(d.rentEft, 1);
+                el.defTaxPct.value = formatInput(d.taxVal, 1);
+                el.defExpMonth.value = formatInput(d.expVal, 1);
+                el.defDutyPct.value = formatInput(d.dutyPct, 2);
+                el.defLawyerPct.value = formatInput(d.lawyerPct, 2);
+                el.defBankLand.value = formatInput(d.bankLandEft, 1);
+                el.defReno.value = formatInput(d.renoM, 2);
+                el.defBondRate.value = formatInput(d.bondRatePct, 2);
+            }
+
+            function flashSettingsNotice(text) {
+                el.settingsSavedNotice.textContent = text;
+                el.settingsSavedNotice.classList.remove('opacity-0');
+                if (settingsNoticeTimer) clearTimeout(settingsNoticeTimer);
+                settingsNoticeTimer = setTimeout(() => {
+                    el.settingsSavedNotice.classList.add('opacity-0');
+                }, 2200);
+            }
+
+            el.settingsDefaultsForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const priceM = parseNum(el.defPrice.value, FACTORY_DEFAULTS.priceM);
+                const termYears = Math.max(1, Math.min(50, Math.round(parseNum(el.defTerm.value, FACTORY_DEFAULTS.termYears)) || 30));
+
+                store.customDefaults = {
+                    ...FACTORY_DEFAULTS,
+                    priceM,
+                    valueAfterM: priceM,
+                    valueAfterTouched: false,
+                    appreciationPct: parseNum(el.defAppreciation.value, FACTORY_DEFAULTS.appreciationPct, true),
+                    downMode: 'pct',
+                    downVal: Math.min(100, parseNum(el.defDownPct.value, FACTORY_DEFAULTS.downVal)),
+                    dutyPct: parseNum(el.defDutyPct.value, FACTORY_DEFAULTS.dutyPct),
+                    lawyerPct: parseNum(el.defLawyerPct.value, FACTORY_DEFAULTS.lawyerPct),
+                    notaryMode: 'auto',
+                    bankLandEft: parseNum(el.defBankLand.value, FACTORY_DEFAULTS.bankLandEft),
+                    renoM: parseNum(el.defReno.value, FACTORY_DEFAULTS.renoM),
+                    ratePct: parseNum(el.defRate.value, FACTORY_DEFAULTS.ratePct),
+                    termYears,
+                    rentEft: parseNum(el.defRent.value, FACTORY_DEFAULTS.rentEft),
+                    taxMode: 'pct',
+                    taxVal: parseNum(el.defTaxPct.value, FACTORY_DEFAULTS.taxVal),
+                    expMode: 'month',
+                    expVal: parseNum(el.defExpMonth.value, FACTORY_DEFAULTS.expVal),
+                    horizonYears: Math.min(MAX_HORIZON, Math.max(MIN_HORIZON, termYears)),
+                    horizonTouched: false,
+                    bondEnabled: true,
+                    bondRatePct: parseNum(el.defBondRate.value, FACTORY_DEFAULTS.bondRatePct, true)
+                };
+
+                saveStore();
+                populateSettingsForm();
+                flashSettingsNotice('✓ Alapértékek mentve');
+            });
+
+            el.btnResetFactoryDefaults.addEventListener('click', () => {
+                store.customDefaults = { ...FACTORY_DEFAULTS };
+                saveStore();
+                populateSettingsForm();
+                flashSettingsNotice('↺ Gyári alapértékek visszaállítva');
+            });
+
+            // Állampapír modál
+            function syncBondToggleUi(enabled) {
+                el.btnBondToggle.setAttribute('aria-checked', enabled ? 'true' : 'false');
+                el.btnBondToggle.classList.toggle('bg-[#235B8C]', enabled);
+                el.btnBondToggle.classList.toggle('dark:bg-[#68A8DE]', enabled);
+                el.btnBondToggle.classList.toggle('bg-[#B9B2A5]', !enabled);
+                el.btnBondToggle.classList.toggle('dark:bg-[#3A3E47]', !enabled);
+                el.bondToggleKnob.classList.toggle('translate-x-6', enabled);
+                el.bondToggleKnob.classList.toggle('translate-x-1', !enabled);
+                el.bondRateGroup.classList.toggle('opacity-45', !enabled);
+            }
+
+            function openBondModal() {
+                draftBondEnabled = state.bondEnabled;
+                el.inputBondRate.value = formatInput(state.bondRatePct, 2);
+                syncBondToggleUi(draftBondEnabled);
+                el.bondModal.classList.remove('hidden');
+                setTimeout(() => {
+                    el.inputBondRate.focus();
+                    el.inputBondRate.select();
+                }, 20);
+            }
+
+            function closeBondModal() {
+                el.bondModal.classList.add('hidden');
+            }
+
+            el.btnBondToggle.addEventListener('click', () => {
+                draftBondEnabled = !draftBondEnabled;
+                syncBondToggleUi(draftBondEnabled);
+            });
+
+            el.bondModalForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                state.bondEnabled = draftBondEnabled;
+                state.bondRatePct = parseNum(el.inputBondRate.value, state.bondRatePct, true);
+                closeBondModal();
+                calculateAndRender();
+            });
+
+            wireModalDismiss(el.bondModal, closeBondModal, el.btnBondClose, el.btnBondCancel);
+
+            // Közjegyzői díj modál
+            function syncNotaryModalModeUi(mode) {
+                const isAuto = mode === 'auto';
+                setSegmentActive(el.btnNotaryModeAuto, isAuto);
+                setSegmentActive(el.btnNotaryModeFixed, !isAuto);
+                el.notaryFixedInputGroup.classList.toggle('hidden', isAuto);
+                el.notaryBreakdownBox.classList.toggle('opacity-60', !isAuto);
+            }
+
+            function populateNotaryModalBreakdown() {
+                const info = calculateNotaryFee(lastLoanFt);
+                el.notaryModalLoanLabel.textContent = lastLoanFt > 0
+                    ? `${formatDec(lastLoanFt / 1_000_000, 2)} M Ft hitel`
+                    : '0 Ft hitel';
+                el.notaryOutDeedWork.textContent = `${formatInt(info.deedWorkFee)} Ft`;
+                el.notaryOutCopyWork.textContent = `${formatInt(info.copyWorkFee)} Ft`;
+                el.notaryOutOverhead.textContent = `${formatInt(info.overheadFee)} Ft`;
+                el.notaryOutTranscription.textContent = `${formatInt(info.transcriptionFee)} Ft`;
+                el.notaryOutRegistry.textContent = `${formatInt(info.registryFees)} Ft`;
+                el.notaryOutTotal.textContent = `${formatInt(info.totalEstimatedFee)} Ft`;
+                el.notaryOutRange.textContent = lastLoanFt > 0
+                    ? `${formatInt(info.estimatedRangeAcrossBanks.lowEstimate)} – ${formatInt(info.estimatedRangeAcrossBanks.highEstimate)} Ft`
+                    : '0 Ft';
+            }
+
+            function openNotaryModal() {
+                draftNotaryMode = state.notaryMode;
+                const currentAutoEft = calculateNotaryFee(lastLoanFt).totalEstimatedFee / 1_000;
+                const initialFixedVal = state.notaryMode === 'fixed' ? state.notaryFixedEft : currentAutoEft;
+                el.inputNotaryModalFixed.value = formatInput(initialFixedVal, 1);
+                populateNotaryModalBreakdown();
+                syncNotaryModalModeUi(draftNotaryMode);
+                el.notaryModal.classList.remove('hidden');
+                if (draftNotaryMode === 'fixed') {
+                    setTimeout(() => {
+                        el.inputNotaryModalFixed.focus();
+                        el.inputNotaryModalFixed.select();
+                    }, 20);
+                }
+            }
+
+            function closeNotaryModal() {
+                el.notaryModal.classList.add('hidden');
+            }
+
+            el.btnNotaryModeAuto.addEventListener('click', () => {
+                draftNotaryMode = 'auto';
+                syncNotaryModalModeUi('auto');
+            });
+
+            el.btnNotaryModeFixed.addEventListener('click', () => {
+                draftNotaryMode = 'fixed';
+                syncNotaryModalModeUi('fixed');
+                setTimeout(() => {
+                    el.inputNotaryModalFixed.focus();
+                    el.inputNotaryModalFixed.select();
+                }, 15);
+            });
+
+            el.notaryModalForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                state.notaryMode = draftNotaryMode;
+                if (draftNotaryMode === 'fixed') {
+                    state.notaryFixedEft = parseNum(el.inputNotaryModalFixed.value, 0);
+                }
+                closeNotaryModal();
+                calculateAndRender();
+            });
+
+            wireModalDismiss(el.notaryModal, closeNotaryModal, el.btnNotaryClose, el.btnNotaryCancel);
+
+            el.btnResetNotaryAuto.addEventListener('click', () => {
+                state.notaryMode = 'auto';
+                calculateAndRender();
+            });
+
+            el.btnNotaryInfo.addEventListener('click', openNotaryModal);
+            el.textNotaryMeta.addEventListener('click', openNotaryModal);
+
+            el.inputNotary.addEventListener('input', () => {
+                const raw = el.inputNotary.value.trim();
+                if (raw === '') {
+                    state.notaryMode = 'auto';
+                } else {
+                    state.notaryMode = 'fixed';
+                    state.notaryFixedEft = parseNum(raw, 0);
+                }
+                calculateAndRender();
+            });
+
+            el.inputNotary.addEventListener('blur', () => {
+                if (el.inputNotary.value.trim() === '') {
+                    state.notaryMode = 'auto';
+                    calculateAndRender();
+                }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    if (!el.saveCalcModal.classList.contains('hidden')) closeSaveCalcModal();
+                    if (!el.bondModal.classList.contains('hidden')) closeBondModal();
+                    if (!el.notaryModal.classList.contains('hidden')) closeNotaryModal();
+                }
+            });
+
+            // Beviteli mezők és kapcsolók
+            el.inputValueAfter.addEventListener('input', () => {
+                state.valueAfterTouched = true;
+                calculateAndRender();
+            });
+
+            el.btnSyncValueAfter.addEventListener('click', () => {
+                state.valueAfterTouched = false;
+                const priceM = parseNum(el.inputPrice.value, 0);
+                el.inputValueAfter.value = formatInput(priceM, 2);
+                calculateAndRender();
+            });
+
+            el.btnDown20.addEventListener('click', () => {
+                const priceM = parseNum(el.inputPrice.value, 0);
+                el.inputDown.value = state.downMode === 'pct' ? '20' : formatInput(priceM * 0.2, 2);
+                calculateAndRender();
+            });
+
+            el.btnSwitchDownMode.addEventListener('click', () => {
+                const priceM = parseNum(el.inputPrice.value, 0);
+                const cur = parseNum(el.inputDown.value, 0);
+
+                if (state.downMode === 'pct') {
+                    const pct = Math.min(100, cur);
+                    state.downMode = 'mft';
+                    el.inputDown.value = formatInput(priceM * (pct / 100), 2);
+                } else {
+                    const mft = Math.min(priceM, cur);
+                    state.downMode = 'pct';
+                    const pct = priceM > 0 ? (mft / priceM) * 100 : 0;
+                    el.inputDown.value = formatInput(pct, 1);
+                }
+
+                setSegmentActive(el.pillDownPct, state.downMode === 'pct');
+                setSegmentActive(el.pillDownMft, state.downMode === 'mft');
+                calculateAndRender();
+            });
+
+            el.btnToggleUpfront.addEventListener('click', () => {
+                state.upfrontOpen = !state.upfrontOpen;
+                el.btnToggleUpfront.setAttribute('aria-expanded', state.upfrontOpen ? 'true' : 'false');
+                el.panelUpfront.classList.toggle('open', state.upfrontOpen);
+                el.chevronUpfront.classList.toggle('rotate-180', state.upfrontOpen);
+            });
+
+            el.btnSwitchTaxMode.addEventListener('click', () => {
+                const grossAnnualEft = parseNum(el.inputRent.value, 0) * 12;
+                const cur = parseNum(el.inputTax.value, 0);
+
+                if (state.taxMode === 'pct') {
+                    state.taxMode = 'eft';
+                    el.inputTax.value = formatInput(grossAnnualEft * (cur / 100), 1);
+                } else {
+                    state.taxMode = 'pct';
+                    const pct = grossAnnualEft > 0 ? (cur / grossAnnualEft) * 100 : 0;
+                    el.inputTax.value = formatInput(pct, 1);
+                }
+                calculateAndRender();
+            });
+
+            el.btnSwitchExpMode.addEventListener('click', () => {
+                const cur = parseNum(el.inputOtherExp.value, 0);
+                if (state.expMode === 'month') {
+                    state.expMode = 'year';
+                    el.inputOtherExp.value = formatInput(cur * 12, 1);
+                } else {
+                    state.expMode = 'month';
+                    el.inputOtherExp.value = formatInput(cur / 12, 1);
+                }
+                calculateAndRender();
+            });
+
+            el.chkExcludeDuty.addEventListener('change', () => {
+                state.excludeDuty = el.chkExcludeDuty.checked;
+                calculateAndRender();
+            });
+
+            el.btnChartWealth.addEventListener('click', () => {
+                state.chartMode = 'wealth';
+                setSegmentActive(el.btnChartWealth, true);
+                setSegmentActive(el.btnChartRoi, false);
+                renderChart(lastRows, lastInitialCapitalFt);
+            });
+
+            el.btnChartRoi.addEventListener('click', () => {
+                state.chartMode = 'roi';
+                setSegmentActive(el.btnChartWealth, false);
+                setSegmentActive(el.btnChartRoi, true);
+                renderChart(lastRows, lastInitialCapitalFt);
+            });
+
+            el.btnHorizonMinus.addEventListener('click', () => {
+                state.horizonTouched = true;
+                state.horizonYears = stepHorizon(state.horizonYears, -1);
+                calculateAndRender();
+            });
+
+            el.btnHorizonPlus.addEventListener('click', () => {
+                state.horizonTouched = true;
+                state.horizonYears = stepHorizon(state.horizonYears, 1);
+                calculateAndRender();
+            });
+
+            el.inputTerm.addEventListener('input', () => {
+                if (!state.horizonTouched) {
+                    const parsedTerm = Math.round(parseNum(el.inputTerm.value, 30));
+                    if (parsedTerm >= MIN_HORIZON && parsedTerm <= MAX_HORIZON) {
+                        state.horizonYears = parsedTerm;
+                    }
+                }
+                calculateAndRender();
+            });
+
+            el.chartReadout.addEventListener('click', (e) => {
+                if (e.target.closest('[data-open-bond-modal]')) {
+                    openBondModal();
+                }
+            });
+
+            bindChartInteractions({
+                container: el.chartContainer,
+                svgEl: el.roiChartSvg,
+                getTotalYears: () => lastRows.length,
+                narrowPad: 44,
+                widePad: 50,
+                onYearHover: (yr) => {
+                    if (yr !== state.scrubYear) {
+                        state.scrubYear = yr;
+                        syncScrubbedTableRow();
+                        renderChart(lastRows, lastInitialCapitalFt);
+                    }
+                },
+                onLeave: () => {
+                    if (state.scrubYear !== null) {
+                        state.scrubYear = null;
+                        syncScrubbedTableRow();
+                        renderChart(lastRows, lastInitialCapitalFt);
+                    }
+                },
+                onYearClick: (yr) => {
+                    state.expandedYear = state.expandedYear === yr ? null : yr;
+                    renderTable(lastRows);
+                    renderChart(lastRows, lastInitialCapitalFt);
+                }
+            });
+
+            el.roiTableBody.addEventListener('click', (e) => {
+                const tr = e.target.closest('tr[data-year]');
+                if (!tr) return;
+                const yr = parseInt(tr.getAttribute('data-year'), 10);
+                if (!Number.isFinite(yr)) return;
+                state.expandedYear = state.expandedYear === yr ? null : yr;
+                renderTable(lastRows);
+                renderChart(lastRows, lastInitialCapitalFt);
+            });
+
+            const liveInputs = [
+                el.inputPrice,
+                el.inputAppreciation,
+                el.inputDown,
+                el.inputDutyPct,
+                el.inputLawyerPct,
+                el.inputBankLand,
+                el.inputReno,
+                el.inputRate,
+                el.inputRent,
+                el.inputTax,
+                el.inputOtherExp
+            ];
+
+            for (const input of liveInputs) {
+                input.addEventListener('input', calculateAndRender);
+            }
+
+            window.addEventListener('resize', () => {
+                if (state.activePage === 'compare') {
+                    renderComparePage();
+                } else if (lastRows.length) {
+                    renderChart(lastRows, lastInitialCapitalFt);
+                }
+            });
+
+            loadStore();
+            applyTheme();
+            loadCalcDataIntoInputs(getActiveCalcObject());
+            renderCalcTabs();
+            calculateAndRender();
+        })();
+    </script>
+</body>
+</html>
