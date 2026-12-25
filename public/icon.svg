@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#2563eb"/>
+  <rect width="512" height="512" fill="#121212"/>
   <rect x="152.0" y="152.0" width="94.5" height="94.5" rx="21" fill="#fff"/>
-  <rect x="173.0" y="173.0" width="52.5" height="52.5" rx="4" fill="#2563eb"/>
+  <rect x="173.0" y="173.0" width="52.5" height="52.5" rx="4" fill="#121212"/>
   <rect x="267.5" y="152.0" width="94.5" height="94.5" rx="21" fill="#fff"/>
-  <rect x="288.5" y="173.0" width="52.5" height="52.5" rx="4" fill="#2563eb"/>
+  <rect x="288.5" y="173.0" width="52.5" height="52.5" rx="4" fill="#121212"/>
   <rect x="267.5" y="267.5" width="94.5" height="94.5" rx="21" fill="#fff"/>
-  <rect x="288.5" y="288.5" width="52.5" height="52.5" rx="4" fill="#2563eb"/>
+  <rect x="288.5" y="288.5" width="52.5" height="52.5" rx="4" fill="#121212"/>
   <rect x="152.0" y="267.5" width="94.5" height="94.5" rx="21" fill="#fff"/>
-  <rect x="173.0" y="288.5" width="52.5" height="52.5" rx="4" fill="#2563eb"/>
+  <rect x="173.0" y="288.5" width="52.5" height="52.5" rx="4" fill="#121212"/>
 </svg>

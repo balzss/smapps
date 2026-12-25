@@ -145,7 +145,7 @@ ${items.map(renderCard).join('\n')}
       --text: #1a1a1a;
       --muted: #666;
       --border: #e2e2e2;
-      --accent: #2563eb;
+      --accent: #1a1a1a;
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -154,7 +154,7 @@ ${items.map(renderCard).join('\n')}
         --text: #f0f0f0;
         --muted: #a0a0a0;
         --border: #2e2e2e;
-        --accent: #6ea0ff;
+        --accent: #f0f0f0;
       }
     }
     * { box-sizing: border-box; }
