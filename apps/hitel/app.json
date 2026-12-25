@@ -3,5 +3,6 @@
   "description": "Számítsa ki havi törlesztőrészletét, kamatterhét és törlesztési ütemtervét.",
   "icon": "house",
   "url": "https://hitel.bsaros.com/",
-  "code": "https://github.com/balzss/hitel"
+  "code": "https://github.com/balzss/hitel",
+  "category": "Property and investments"
 }

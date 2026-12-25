@@ -31,7 +31,10 @@ Put an `app.json` next to the app's `index.html` to control how its card looks:
 - `title` falls back to the `<title>` in `index.html`, then the folder name.
 - `description` falls back to `<meta name="description">`.
 - `icon` is a [Lucide icon](https://lucide.dev/icons) name in kebab-case. It falls back to `box`, and an unknown name logs a build warning.
+- `category` is the section the card appears under on the home page. It falls back to `Misc`.
 - `code` sets the code link on the card. Apps in this repo link to their folder on GitHub by default. Set `"code": false` to hide the link, or a URL to point somewhere else. Linked apps only get a code link when `code` is a URL.
+
+Section order comes from `categories.json`, a list of category names. Categories that aren't listed go after them, alphabetically.
 
 ## Link to an app hosted elsewhere
 

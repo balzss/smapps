@@ -3,5 +3,6 @@
   "description": "Personal music collection and album recommendations",
   "icon": "disc-3",
   "url": "https://krater.bsaros.com/",
-  "code": "https://github.com/balzss/krater"
+  "code": "https://github.com/balzss/krater",
+  "category": "Personal collections"
 }

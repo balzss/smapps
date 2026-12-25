@@ -3,5 +3,6 @@
   "description": "Recipe Manager",
   "icon": "chef-hat",
   "url": "https://konyha.bazsi.org/",
-  "code": "https://github.com/balzss/konyha"
+  "code": "https://github.com/balzss/konyha",
+  "category": "Personal collections"
 }

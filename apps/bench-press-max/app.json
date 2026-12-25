@@ -1,5 +1,6 @@
 {
   "title": "Bench 1RM",
   "description": "Estimate your one-rep max bench press with a percentage table for working loads.",
-  "icon": "dumbbell"
+  "icon": "dumbbell",
+  "category": "Misc"
 }

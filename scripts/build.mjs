@@ -11,6 +11,7 @@ const distDir = join(root, 'dist');
 const publicDir = join(root, 'public');
 const iconsDir = join(root, 'node_modules', 'lucide-static', 'icons');
 const defaultIcon = 'box';
+const defaultCategory = 'Misc';
 
 // https://github.com/<owner>/<repo>, from the CI environment or the local git remote.
 function repoUrl() {
@@ -82,6 +83,7 @@ async function loadApp(name) {
     name,
     url,
     code: codeUrl(manifest, name, Boolean(url)),
+    category: String(manifest.category || defaultCategory).trim(),
     title: manifest.title || fromHtml.title || name,
     description: manifest.description || fromHtml.description || '',
     icon: svg.replace(/<!--[\s\S]*?-->/g, '').replace(/\s(width|height|class)="[^"]*"/g, '').trim(),
@@ -93,17 +95,35 @@ const codeIcon = (await readIcon('code', 'home page'))
   .replace(/\s(width|height|class)="[^"]*"/g, '')
   .trim();
 
-function renderIndex(apps) {
-  const cards = apps
+function renderCard(a) {
+  return `        <div class="card">
+          <span class="icon">${a.icon}</span>
+          <span class="text">
+            <a class="open" href="${a.url ? escapeHtml(a.url) : `./${encodeURIComponent(a.name)}/`}"${a.url ? ' target="_blank" rel="noopener"' : ''}>${escapeHtml(a.title)}</a>
+            ${a.description ? `<span class="desc">${escapeHtml(a.description)}</span>` : ''}
+          </span>
+          ${a.code ? `<a class="code" href="${escapeHtml(a.code)}" target="_blank" rel="noopener" title="View code" aria-label="View code for ${escapeHtml(a.title)}">${codeIcon}</a>` : ''}
+        </div>`;
+}
+
+// Groups apps by category. Categories listed in categories.json come first, in that order,
+// then any others alphabetically.
+function groupByCategory(apps, order) {
+  const groups = new Map();
+  for (const a of apps) groups.set(a.category, [...(groups.get(a.category) ?? []), a]);
+  const rank = (name) => (order.includes(name) ? order.indexOf(name) : order.length);
+  return [...groups].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+function renderIndex(apps, order) {
+  const sections = groupByCategory(apps, order)
     .map(
-      (a) => `      <div class="card">
-        <span class="icon">${a.icon}</span>
-        <span class="text">
-          <a class="open" href="${a.url ? escapeHtml(a.url) : `./${encodeURIComponent(a.name)}/`}"${a.url ? ' target="_blank" rel="noopener"' : ''}>${escapeHtml(a.title)}</a>
-          ${a.description ? `<span class="desc">${escapeHtml(a.description)}</span>` : ''}
-        </span>
-        ${a.code ? `<a class="code" href="${escapeHtml(a.code)}" target="_blank" rel="noopener" title="View code" aria-label="View code for ${escapeHtml(a.title)}">${codeIcon}</a>` : ''}
-      </div>`,
+      ([category, items]) => `    <section>
+      <h2>${escapeHtml(category)}</h2>
+      <nav class="grid">
+${items.map(renderCard).join('\n')}
+      </nav>
+    </section>`,
     )
     .join('\n');
 
@@ -146,6 +166,8 @@ function renderIndex(apps) {
     }
     main { max-width: 60rem; margin: 0 auto; padding: 3rem 1rem; }
     h1 { margin: 0 0 2rem; font-size: 1.75rem; }
+    section + section { margin-top: 2.5rem; }
+    h2 { margin: 0 0 1rem; font-size: 1.125rem; color: var(--muted); font-weight: 600; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
@@ -186,7 +208,7 @@ function renderIndex(apps) {
 <body>
   <main>
     <h1>Small Apps</h1>
-${apps.length ? `    <nav class="grid">\n${cards}\n    </nav>` : '    <p class="empty">No apps yet. Add a folder with an index.html to apps/.</p>'}
+${apps.length ? sections : '    <p class="empty">No apps yet. Add a folder with an index.html to apps/.</p>'}
   </main>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
@@ -195,6 +217,9 @@ ${apps.length ? `    <nav class="grid">\n${cards}\n    </nav>` : '    <p class="
 </html>
 `;
 }
+
+const categoriesFile = await readJson(join(root, 'categories.json'));
+const categoryOrder = Array.isArray(categoriesFile) ? categoriesFile : [];
 
 await rm(distDir, { recursive: true, force: true });
 await mkdir(distDir, { recursive: true });
@@ -218,7 +243,7 @@ for (const name of names) {
 apps.sort((a, b) => a.title.localeCompare(b.title));
 
 await cp(publicDir, distDir, { recursive: true });
-await writeFile(join(distDir, 'index.html'), renderIndex(apps));
+await writeFile(join(distDir, 'index.html'), renderIndex(apps, categoryOrder));
 await writeFile(join(distDir, '.nojekyll'), '');
 
 console.log(`Built ${apps.length} app(s): ${apps.map((a) => a.name).join(', ') || 'none'}`);
