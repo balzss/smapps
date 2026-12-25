@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const appsDir = join(root, 'apps');
 const distDir = join(root, 'dist');
+const publicDir = join(root, 'public');
 const iconsDir = join(root, 'node_modules', 'lucide-static', 'icons');
 const defaultIcon = 'box';
 
@@ -112,6 +113,10 @@ function renderIndex(apps) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Small Apps</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <meta name="theme-color" content="#2563eb">
   <style>
     :root {
       --bg: #fafafa;
@@ -183,6 +188,9 @@ function renderIndex(apps) {
     <h1>Small Apps</h1>
 ${apps.length ? `    <nav class="grid">\n${cards}\n    </nav>` : '    <p class="empty">No apps yet. Add a folder with an index.html to apps/.</p>'}
   </main>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+  </script>
 </body>
 </html>
 `;
@@ -209,6 +217,7 @@ for (const name of names) {
 }
 apps.sort((a, b) => a.title.localeCompare(b.title));
 
+await cp(publicDir, distDir, { recursive: true });
 await writeFile(join(distDir, 'index.html'), renderIndex(apps));
 await writeFile(join(distDir, '.nojekyll'), '');
 

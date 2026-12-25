@@ -48,6 +48,15 @@ To list an app from another repo or domain, make a folder with only an `app.json
 
 The card opens the URL in a new tab. The URL must start with `http://` or `https://`.
 
+## Install the home page
+
+The home page is an installable web app. Files in `public/` (manifest, icons, service worker) are copied to the site root. To change the icon, edit `public/icon.svg` and regenerate the PNGs with ImageMagick:
+
+```sh
+for s in 192 512; do magick -background none -density 384 public/icon.svg -resize ${s}x${s} -define png:color-type=2 public/icon-$s.png; done
+magick -background none -density 384 public/icon.svg -resize 180x180 -define png:color-type=2 public/apple-touch-icon.png
+```
+
 ## Develop
 
 ```sh
