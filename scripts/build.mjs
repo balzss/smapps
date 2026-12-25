@@ -1,6 +1,7 @@
 // Builds the site into dist/: copies each app in apps/ and generates the home page.
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +10,19 @@ const appsDir = join(root, 'apps');
 const distDir = join(root, 'dist');
 const iconsDir = join(root, 'node_modules', 'lucide-static', 'icons');
 const defaultIcon = 'box';
+
+// https://github.com/<owner>/<repo>, from the CI environment or the local git remote.
+function repoUrl() {
+  let slug = process.env.GITHUB_REPOSITORY;
+  if (!slug) {
+    try {
+      const remote = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8' }).trim();
+      slug = remote.match(/github\.com[:/](.+?)(?:\.git)?$/)?.[1];
+    } catch {}
+  }
+  return slug ? `https://github.com/${slug}` : null;
+}
+const repo = repoUrl();
 
 const escapeHtml = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -44,6 +58,18 @@ function externalUrl(manifest, name) {
   return null;
 }
 
+// Local apps link to their folder in the repo unless "code" is false or a custom URL.
+// Aliases only get a code link when "code" is a URL.
+function codeUrl(manifest, name, isAlias) {
+  if (manifest.code === false) return null;
+  if (typeof manifest.code === 'string') {
+    if (/^https?:\/\//i.test(manifest.code)) return manifest.code;
+    console.warn(`warn: ${name}: "code" must start with http:// or https://, ignoring`);
+    return null;
+  }
+  return !isAlias && repo ? `${repo}/tree/main/apps/${encodeURIComponent(name)}` : null;
+}
+
 async function loadApp(name) {
   const dir = join(appsDir, name);
   const manifest = await readJson(join(dir, 'app.json'));
@@ -54,22 +80,29 @@ async function loadApp(name) {
   return {
     name,
     url,
+    code: codeUrl(manifest, name, Boolean(url)),
     title: manifest.title || fromHtml.title || name,
     description: manifest.description || fromHtml.description || '',
     icon: svg.replace(/<!--[\s\S]*?-->/g, '').replace(/\s(width|height|class)="[^"]*"/g, '').trim(),
   };
 }
 
+const codeIcon = (await readIcon('code', 'home page'))
+  .replace(/<!--[\s\S]*?-->/g, '')
+  .replace(/\s(width|height|class)="[^"]*"/g, '')
+  .trim();
+
 function renderIndex(apps) {
   const cards = apps
     .map(
-      (a) => `      <a class="card" href="${a.url ? escapeHtml(a.url) : `./${encodeURIComponent(a.name)}/`}"${a.url ? ' target="_blank" rel="noopener"' : ''}>
+      (a) => `      <div class="card">
         <span class="icon">${a.icon}</span>
         <span class="text">
-          <span class="title">${escapeHtml(a.title)}</span>
+          <a class="open" href="${a.url ? escapeHtml(a.url) : `./${encodeURIComponent(a.name)}/`}"${a.url ? ' target="_blank" rel="noopener"' : ''}>${escapeHtml(a.title)}</a>
           ${a.description ? `<span class="desc">${escapeHtml(a.description)}</span>` : ''}
         </span>
-      </a>`,
+        ${a.code ? `<a class="code" href="${escapeHtml(a.code)}" target="_blank" rel="noopener" title="View code" aria-label="View code for ${escapeHtml(a.title)}">${codeIcon}</a>` : ''}
+      </div>`,
     )
     .join('\n');
 
@@ -114,6 +147,7 @@ function renderIndex(apps) {
       gap: 1rem;
     }
     .card {
+      position: relative;
       display: flex;
       gap: 0.875rem;
       align-items: flex-start;
@@ -121,14 +155,25 @@ function renderIndex(apps) {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 0.75rem;
-      color: inherit;
-      text-decoration: none;
     }
-    .card:hover, .card:focus-visible { border-color: var(--accent); }
+    .card:hover, .card:focus-within { border-color: var(--accent); }
     .icon { color: var(--accent); flex: none; display: flex; }
     .icon svg { width: 1.75rem; height: 1.75rem; }
     .text { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
-    .title { font-weight: 600; }
+    .open { font-weight: 600; color: inherit; text-decoration: none; padding-right: 1.5rem; }
+    .open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+    .code {
+      position: absolute;
+      top: 0.75rem;
+      right: 0.75rem;
+      z-index: 1;
+      display: flex;
+      padding: 0.25rem;
+      border-radius: 0.375rem;
+      color: var(--muted);
+    }
+    .code:hover, .code:focus-visible { color: var(--accent); }
+    .code svg { width: 1rem; height: 1rem; }
     .desc { color: var(--muted); font-size: 0.875rem; }
     .empty { color: var(--muted); }
   </style>
