@@ -1,4 +1,4 @@
-# Ingatlanbefektetés-kalkulátor
+# Ingatlanbefektetés kalkulátor
 
 Single-file Hungarian web app (`index.html`) for modeling residential real estate ROI with mortgage amortization, rental cashflow, saved scenario tabs, side-by-side comparison, and an optional government-bond benchmark.
 
