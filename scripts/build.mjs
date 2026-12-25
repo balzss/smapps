@@ -37,13 +37,23 @@ function htmlMeta(html) {
   return { title, description };
 }
 
+function externalUrl(manifest, name) {
+  if (!manifest.url) return null;
+  if (/^https?:\/\//i.test(manifest.url)) return manifest.url;
+  console.warn(`warn: ${name}: "url" must start with http:// or https://, ignoring`);
+  return null;
+}
+
 async function loadApp(name) {
   const dir = join(appsDir, name);
   const manifest = await readJson(join(dir, 'app.json'));
-  const fromHtml = htmlMeta(await readFile(join(dir, 'index.html'), 'utf8'));
+  const url = externalUrl(manifest, name);
+  const indexFile = join(dir, 'index.html');
+  const fromHtml = !url && existsSync(indexFile) ? htmlMeta(await readFile(indexFile, 'utf8')) : {};
   const svg = await readIcon(manifest.icon ?? defaultIcon, name);
   return {
     name,
+    url,
     title: manifest.title || fromHtml.title || name,
     description: manifest.description || fromHtml.description || '',
     icon: svg.replace(/<!--[\s\S]*?-->/g, '').replace(/\s(width|height|class)="[^"]*"/g, '').trim(),
@@ -53,7 +63,7 @@ async function loadApp(name) {
 function renderIndex(apps) {
   const cards = apps
     .map(
-      (a) => `      <a class="card" href="./${encodeURIComponent(a.name)}/">
+      (a) => `      <a class="card" href="${a.url ? escapeHtml(a.url) : `./${encodeURIComponent(a.name)}/`}"${a.url ? ' target="_blank" rel="noopener"' : ''}>
         <span class="icon">${a.icon}</span>
         <span class="text">
           <span class="title">${escapeHtml(a.title)}</span>
@@ -138,14 +148,19 @@ await mkdir(distDir, { recursive: true });
 
 const entries = existsSync(appsDir) ? await readdir(appsDir, { withFileTypes: true }) : [];
 const names = entries
-  .filter((e) => e.isDirectory() && !/^[._]/.test(e.name) && existsSync(join(appsDir, e.name, 'index.html')))
+  .filter((e) => e.isDirectory() && !/^[._]/.test(e.name))
   .map((e) => e.name)
   .sort();
 
 const apps = [];
 for (const name of names) {
-  await cp(join(appsDir, name), join(distDir, name), { recursive: true });
-  apps.push(await loadApp(name));
+  const app = existsSync(join(appsDir, name, 'app.json')) || existsSync(join(appsDir, name, 'index.html'))
+    ? await loadApp(name)
+    : null;
+  // A folder is an app if it has an index.html, or an alias if its app.json has a valid url.
+  if (!app || (!app.url && !existsSync(join(appsDir, name, 'index.html')))) continue;
+  if (!app.url) await cp(join(appsDir, name), join(distDir, name), { recursive: true });
+  apps.push(app);
 }
 apps.sort((a, b) => a.title.localeCompare(b.title));
 

@@ -8,7 +8,7 @@ A collection of small one-off apps. Pushing to `main` deploys them to GitHub Pag
 2. Put an `index.html` in it, along with anything else the app needs.
 3. Commit and push.
 
-The app is served at `https://balzss.github.io/small-apps/my-app/` and shows up on the home page.
+The app is served at `https://balzss.github.io/smapps/my-app/` and shows up on the home page.
 
 Rules:
 
@@ -31,6 +31,21 @@ Put an `app.json` next to the app's `index.html` to control how its card looks:
 - `title` falls back to the `<title>` in `index.html`, then the folder name.
 - `description` falls back to `<meta name="description">`.
 - `icon` is a [Lucide icon](https://lucide.dev/icons) name in kebab-case. It falls back to `box`, and an unknown name logs a build warning.
+
+## Link to an app hosted elsewhere
+
+To list an app from another repo or domain, make a folder with only an `app.json` that has a `url`. No `index.html` is needed.
+
+```json
+{
+  "title": "Other App",
+  "description": "Lives in another repo.",
+  "icon": "external-link",
+  "url": "https://example.com/other-app/"
+}
+```
+
+The card opens the URL in a new tab. The URL must start with `http://` or `https://`.
 
 ## Develop
 
