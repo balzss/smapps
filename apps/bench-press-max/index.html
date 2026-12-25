@@ -1,0 +1,562 @@
+<!-- ... existing code ... -->
+  <title>1RM — BENCH</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['JetBrains Mono', 'monospace'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            accent: '#D95D24',
+            paper: '#EFECE6',
+            ink: '#1C1B19',
+            obsidian: '#121211',
+            surface: '#1A1A18',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Toned-down brutalism: mobile tap lock & custom select arrow */
+    button {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .grid-frame {
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .grid-frame > * {
+      border-radius: 0;
+    }
+    select.formula-select {
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='currentColor' d='M2.5 4.5L6 8l3.5-3.5z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 0.65rem center;
+      padding-right: 2rem;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="bg-paper text-ink dark:bg-obsidian dark:text-[#E6E4DD] font-mono antialiased min-h-screen selection:bg-accent selection:text-[#F6F5F0]">
+
+  <!-- Main Mobile-First Container -->
+  <div class="max-w-md mx-auto min-h-screen flex flex-col border-x border-ink/25 dark:border-[#E6E4DD]/20">
+
+    <!-- Top Utility Header -->
+    <header class="flex items-center justify-between px-3.5 py-3 border-b border-ink/25 dark:border-[#E6E4DD]/20 bg-paper dark:bg-obsidian">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2.5 h-2.5 bg-accent rounded-[1px]"></span>
+        <h1 class="text-sm font-bold tracking-wider uppercase">BENCH 1RM</h1>
+      </div>
+
+      <button id="btn-settings" type="button" onclick="openSettings()" aria-label="Open settings" class="px-2.5 py-1 border border-ink/30 dark:border-[#E6E4DD]/25 rounded-[2px] text-xs font-bold uppercase hover:bg-accent hover:text-[#F6F5F0] hover:border-accent transition-colors">
+        Settings
+      </button>
+    </header>
+
+    <!-- Controls Section FIRST: Weight & Reps -->
+    <section class="p-3.5 space-y-5 border-b border-ink/25 dark:border-[#E6E4DD]/20">
+
+      <!-- Weight Input Control -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label for="weight-input" class="text-xs font-bold uppercase tracking-wider text-ink/80 dark:text-[#E6E4DD]/80">
+            Weight
+          </label>
+          <span class="text-[11px] font-medium uppercase text-ink/50 dark:text-[#E6E4DD]/50">
+            Tap to type
+          </span>
+        </div>
+
+        <div class="grid grid-cols-12 grid-frame border border-ink/30 dark:border-[#E6E4DD]/25 bg-[#F7F5F0] dark:bg-surface divide-x divide-ink/20 dark:divide-[#E6E4DD]/15">
+          <button type="button" id="btn-dec-large" onclick="adjustWeight(-1)" class="col-span-2 py-3.5 font-bold text-xs active:bg-accent active:text-[#F6F5F0] transition-colors">
+            -5
+          </button>
+          <button type="button" id="btn-dec-small" onclick="adjustWeight(-0.5)" class="col-span-2 py-3.5 font-bold text-xs active:bg-accent active:text-[#F6F5F0] transition-colors">
+            -2.5
+          </button>
+          <input
+            id="weight-input"
+            type="number"
+            inputmode="decimal"
+            step="0.5"
+            min="0"
+            max="999"
+            value="85"
+            oninput="handleWeightInput(this.value)"
+            onblur="normalizeWeightInput()"
+            class="col-span-4 w-full text-center bg-transparent font-extrabold text-2xl py-2 focus:outline-none focus:bg-accent/15 tabular-nums"
+            aria-label="Weight lifted"
+          />
+          <button type="button" id="btn-inc-small" onclick="adjustWeight(0.5)" class="col-span-2 py-3.5 font-bold text-xs active:bg-accent active:text-[#F6F5F0] transition-colors">
+            +2.5
+          </button>
+          <button type="button" id="btn-inc-large" onclick="adjustWeight(1)" class="col-span-2 py-3.5 font-bold text-xs active:bg-accent active:text-[#F6F5F0] transition-colors">
+            +5
+          </button>
+        </div>
+      </div>
+
+      <!-- Reps Input Control (NO SLIDER) -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-bold uppercase tracking-wider text-ink/80 dark:text-[#E6E4DD]/80">
+            Reps
+          </span>
+        </div>
+
+        <!-- Quick-Tap Rep Pills (1 to 10) -->
+        <div id="rep-pills" class="grid grid-cols-5 grid-frame border border-ink/25 dark:border-[#E6E4DD]/20">
+          <!-- Populated dynamically via JS for 1..10 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Estimated 1RM Readout BELOW INPUTS -->
+    <section class="p-4 border-b border-ink/25 dark:border-[#E6E4DD]/20 bg-[#F7F5F0] dark:bg-surface">
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-xs font-bold uppercase tracking-wider text-ink/70 dark:text-[#E6E4DD]/70 shrink-0">
+          Estimated Max
+        </span>
+
+        <!-- Formula Selector -->
+        <div class="flex items-center gap-2 min-w-0">
+          <label for="formula-select" class="text-[11px] font-medium uppercase text-ink/55 dark:text-[#E6E4DD]/55 shrink-0">Formula</label>
+          <select id="formula-select" onchange="setFormula(this.value)" class="formula-select bg-paper dark:bg-obsidian border border-ink/25 dark:border-[#E6E4DD]/25 rounded-[2px] pl-2.5 py-1 text-xs font-bold uppercase focus:outline-none focus:border-accent">
+            <option value="epley">Epley</option>
+            <option value="brzycki">Brzycki</option>
+            <option value="lombardi">Lombardi</option>
+            <option value="average">Average</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mt-3 flex items-baseline gap-2">
+        <span id="one-rm-value" class="text-6xl sm:text-7xl font-extrabold tracking-tight tabular-nums leading-none">
+          100
+        </span>
+        <span id="one-rm-unit" class="text-lg font-bold uppercase text-ink/75 dark:text-[#E6E4DD]/75">
+          KG
+        </span>
+      </div>
+    </section>
+
+    <!-- Percentage & Rep Zones Table (No Plate Math) -->
+    <section class="p-3.5 flex-1">
+      <div class="flex items-center justify-between mb-1.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-ink/80 dark:text-[#E6E4DD]/80">
+          Percentages
+        </h2>
+        <span class="text-[11px] font-medium uppercase text-ink/50 dark:text-[#E6E4DD]/50">
+          Working loads
+        </span>
+      </div>
+
+      <div class="border border-ink/25 dark:border-[#E6E4DD]/20 rounded-[4px] overflow-hidden bg-[#F7F5F0] dark:bg-surface">
+        <div class="grid grid-cols-12 px-3 py-2 text-[11px] font-bold uppercase border-b border-ink/20 dark:divide-[#E6E4DD]/15 dark:border-[#E6E4DD]/15 bg-paper/80 dark:bg-obsidian/70 text-ink/70 dark:text-[#E6E4DD]/70">
+          <div class="col-span-3">%</div>
+          <div class="col-span-5">Load</div>
+          <div class="col-span-4 text-right">Reps</div>
+        </div>
+        <div id="percentage-rows" class="divide-y divide-ink/10 dark:divide-[#E6E4DD]/10">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Minimal Footer -->
+    <footer class="px-3.5 py-3 border-t border-ink/25 dark:border-[#E6E4DD]/20 flex items-center justify-between text-[11px] font-bold uppercase text-ink/60 dark:text-[#E6E4DD]/60">
+      <span>Saved locally</span>
+      <button type="button" onclick="resetDefaults()" class="px-2 py-0.5 border border-ink/25 dark:border-[#E6E4DD]/25 rounded-[2px] text-ink dark:text-[#E6E4DD] hover:bg-accent hover:text-[#F6F5F0] hover:border-accent transition-colors">
+        Reset
+      </button>
+    </footer>
+
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-ink/60 dark:bg-black/70" onclick="handleBackdropClick(event)" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="w-full max-w-sm border border-ink/30 dark:border-[#E6E4DD]/25 rounded-[4px] bg-paper dark:bg-obsidian text-ink dark:text-[#E6E4DD] overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-ink/20 dark:border-[#E6E4DD]/15">
+        <h2 id="settings-title" class="text-xs font-bold uppercase tracking-wider">Settings</h2>
+        <button type="button" onclick="closeSettings()" aria-label="Close settings" class="px-2 py-0.5 border border-ink/25 dark:border-[#E6E4DD]/25 rounded-[2px] text-xs font-bold uppercase hover:bg-accent hover:text-[#F6F5F0] hover:border-accent transition-colors">
+          Close
+        </button>
+      </div>
+
+      <div class="p-4 space-y-4">
+        <!-- Unit Setting -->
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-ink/80 dark:text-[#E6E4DD]/80">Unit</span>
+          <div class="inline-flex grid-frame border border-ink/30 dark:border-[#E6E4DD]/25" role="group" aria-label="Weight Unit">
+            <button id="btn-kg" type="button" onclick="setUnit('kg')" class="px-3.5 py-1.5 text-xs font-bold uppercase transition-colors">
+              KG
+            </button>
+            <button id="btn-lb" type="button" onclick="setUnit('lb')" class="px-3.5 py-1.5 text-xs font-bold uppercase border-l border-ink/30 dark:border-[#E6E4DD]/25 transition-colors">
+              LB
+            </button>
+          </div>
+        </div>
+
+        <!-- Theme Setting -->
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-ink/80 dark:text-[#E6E4DD]/80">Theme</span>
+          <div class="inline-flex grid-frame border border-ink/30 dark:border-[#E6E4DD]/25" role="group" aria-label="Color Theme">
+            <button id="btn-theme-dark" type="button" onclick="setTheme('dark')" class="px-3.5 py-1.5 text-xs font-bold uppercase transition-colors">
+              Dark
+            </button>
+            <button id="btn-theme-light" type="button" onclick="setTheme('light')" class="px-3.5 py-1.5 text-xs font-bold uppercase border-l border-ink/30 dark:border-[#E6E4DD]/25 transition-colors">
+              Light
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- Application State ---
+    const STORAGE_KEY = 'bench_1rm_brutalist_v1';
+
+    let state = {
+      unit: 'kg',         // 'kg' | 'lb'
+      weight: 85,         // current lifted weight
+      reps: 5,            // 1..10
+      formula: 'epley',   // 'epley' | 'brzycki' | 'lombardi' | 'average'
+      theme: 'dark'       // 'dark' | 'light'
+    };
+
+    let currentOneRM = 100;
+
+    // Percentage breakdown tiers
+    const PERCENTAGE_TIERS = [
+      { pct: 100, reps: '1' },
+      { pct: 95,  reps: '2' },
+      { pct: 90,  reps: '3-4' },
+      { pct: 85,  reps: '5-6' },
+      { pct: 80,  reps: '7-8' },
+      { pct: 75,  reps: '9-10' },
+      { pct: 70,  reps: '11-12' },
+      { pct: 60,  reps: 'WARMUP' }
+    ];
+
+    // --- Initialization ---
+    function init() {
+      loadState();
+      applyTheme();
+      renderRepPills();
+      syncControlsFromState();
+      updateAll();
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          state = { ...state, ...parsed };
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+          state.theme = 'light';
+        }
+      } catch (e) {
+        // Fallback if storage is unavailable
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
+
+    // --- Theme Management ---
+    function applyTheme() {
+      const root = document.documentElement;
+      if (state.theme === 'dark') {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+    }
+
+    function toggleTheme() {
+      setTheme(state.theme === 'dark' ? 'light' : 'dark');
+    }
+
+    function setTheme(newTheme) {
+      state.theme = newTheme;
+      applyTheme();
+      syncThemeButtons();
+      saveState();
+    }
+
+    function syncThemeButtons() {
+      const btnDark = document.getElementById('btn-theme-dark');
+      const btnLight = document.getElementById('btn-theme-light');
+      if (!btnDark || !btnLight) return;
+      const activeClasses = ['bg-accent', 'text-[#F6F5F0]'];
+      const inactiveClasses = ['bg-transparent', 'text-ink', 'dark:text-[#E6E4DD]'];
+
+      if (state.theme === 'dark') {
+        btnDark.classList.add(...activeClasses);
+        btnDark.classList.remove(...inactiveClasses);
+        btnLight.classList.remove(...activeClasses);
+        btnLight.classList.add(...inactiveClasses);
+      } else {
+        btnLight.classList.add(...activeClasses);
+        btnLight.classList.remove(...inactiveClasses);
+        btnDark.classList.remove(...activeClasses);
+        btnDark.classList.add(...inactiveClasses);
+      }
+    }
+
+    // --- Settings Modal ---
+    function openSettings() {
+      const modal = document.getElementById('settings-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      syncControlsFromState();
+      syncThemeButtons();
+    }
+
+    function closeSettings() {
+      const modal = document.getElementById('settings-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handleBackdropClick(event) {
+      if (event.target.id === 'settings-modal') {
+        closeSettings();
+      }
+    }
+
+    // --- Formula Calculations ---
+    function getRecommendedFormula(reps) {
+      if (reps <= 5) return 'brzycki';
+      if (reps <= 8) return 'epley';
+      return 'lombardi';
+    }
+
+    function calculate1RM(weight, reps, formula) {
+      if (weight <= 0) return 0;
+      if (reps <= 1) return weight;
+
+      const epley = weight * (1 + reps / 30);
+      const brzycki = weight * (36 / (37 - reps));
+      const lombardi = weight * Math.pow(reps, 0.10);
+
+      switch (formula) {
+        case 'epley':
+          return epley;
+        case 'brzycki':
+          return brzycki;
+        case 'lombardi':
+          return lombardi;
+        case 'average':
+          return (epley + brzycki + lombardi) / 3;
+        default:
+          return epley;
+      }
+    }
+
+    function formatWeight(val) {
+      if (val <= 0) return '0';
+      const rounded = state.unit === 'kg'
+        ? Math.round(val * 2) / 2
+        : Math.round(val);
+      return Number.isInteger(rounded) ? rounded.toString() : rounded.toFixed(1);
+    }
+
+    // --- State Mutators ---
+    function setUnit(newUnit) {
+      if (state.unit === newUnit) return;
+      if (newUnit === 'lb') {
+        state.weight = Math.round((state.weight * 2.20462) / 5) * 5;
+      } else {
+        state.weight = Math.round((state.weight / 2.20462) / 2.5) * 2.5;
+      }
+      state.unit = newUnit;
+      syncControlsFromState();
+      updateAll();
+      saveState();
+    }
+
+    function setFormula(newFormula) {
+      state.formula = newFormula;
+      updateAll();
+      saveState();
+    }
+
+    function adjustWeight(multiplier) {
+      const baseStep = state.unit === 'kg' ? 5 : 10;
+      const delta = baseStep * multiplier;
+      const next = Math.max(0, Math.min(999, +(state.weight + delta).toFixed(2)));
+      state.weight = next;
+      document.getElementById('weight-input').value = next;
+      updateAll();
+      saveState();
+    }
+
+    function handleWeightInput(rawVal) {
+      const parsed = parseFloat(rawVal);
+      state.weight = isNaN(parsed) || parsed < 0 ? 0 : Math.min(999, parsed);
+      updateAll();
+      saveState();
+    }
+
+    function normalizeWeightInput() {
+      document.getElementById('weight-input').value = state.weight;
+    }
+
+    function setReps(reps) {
+      const clamped = Math.max(1, Math.min(10, reps));
+      state.reps = clamped;
+      updateRepPillsUI();
+      updateFormulaLabels();
+      updateAll();
+      saveState();
+    }
+
+    function resetDefaults() {
+      state.unit = 'kg';
+      state.weight = 85;
+      state.reps = 5;
+      state.formula = 'epley';
+      syncControlsFromState();
+      updateAll();
+      saveState();
+    }
+
+    // --- UI Rendering ---
+    function syncControlsFromState() {
+      const btnKg = document.getElementById('btn-kg');
+      const btnLb = document.getElementById('btn-lb');
+      const activeClasses = ['bg-accent', 'text-[#F6F5F0]'];
+      const inactiveClasses = ['bg-transparent', 'text-ink', 'dark:text-[#E6E4DD]'];
+
+      if (state.unit === 'kg') {
+        btnKg.classList.add(...activeClasses);
+        btnKg.classList.remove(...inactiveClasses);
+        btnLb.classList.remove(...activeClasses);
+        btnLb.classList.add(...inactiveClasses);
+
+        document.getElementById('btn-dec-large').textContent = '-5';
+        document.getElementById('btn-dec-small').textContent = '-2.5';
+        document.getElementById('btn-inc-small').textContent = '+2.5';
+        document.getElementById('btn-inc-large').textContent = '+5';
+      } else {
+        btnLb.classList.add(...activeClasses);
+        btnLb.classList.remove(...inactiveClasses);
+        btnKg.classList.remove(...activeClasses);
+        btnKg.classList.add(...inactiveClasses);
+
+        document.getElementById('btn-dec-large').textContent = '-10';
+        document.getElementById('btn-dec-small').textContent = '-5';
+        document.getElementById('btn-inc-small').textContent = '+5';
+        document.getElementById('btn-inc-large').textContent = '+10';
+      }
+
+      document.getElementById('weight-input').value = state.weight;
+      document.getElementById('formula-select').value = state.formula;
+      document.getElementById('one-rm-unit').textContent = state.unit.toUpperCase();
+      updateFormulaLabels();
+      updateRepPillsUI();
+      syncThemeButtons();
+    }
+
+    function updateFormulaLabels() {
+      const rec = getRecommendedFormula(state.reps);
+      const select = document.getElementById('formula-select');
+      const labels = {
+        epley: 'Epley',
+        brzycki: 'Brzycki',
+        lombardi: 'Lombardi',
+        average: 'Average'
+      };
+      Array.from(select.options).forEach(opt => {
+        const base = labels[opt.value] || opt.value;
+        opt.textContent = opt.value === rec ? `${base} (rec)` : base;
+      });
+    }
+
+    function renderRepPills() {
+      const container = document.getElementById('rep-pills');
+      container.innerHTML = '';
+      for (let i = 1; i <= 10; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.rep = i;
+        btn.textContent = i;
+        btn.onclick = () => setReps(i);
+        container.appendChild(btn);
+      }
+    }
+
+    function updateRepPillsUI() {
+      const buttons = document.querySelectorAll('#rep-pills button');
+      const lastIndex = buttons.length - 1;
+      buttons.forEach((btn, idx) => {
+        const rep = parseInt(btn.dataset.rep, 10);
+        const borders = [
+          idx % 5 !== 4 ? 'border-r border-ink/25 dark:border-[#E6E4DD]/20' : '',
+          idx < 5 ? 'border-b border-ink/25 dark:border-[#E6E4DD]/20' : ''
+        ].filter(Boolean).join(' ');
+        const base = `py-3 text-sm font-bold tabular-nums transition-colors ${borders}`;
+        if (rep === state.reps) {
+          btn.className = `${base} bg-accent text-[#F6F5F0]`;
+        } else {
+          btn.className = `${base} bg-[#F7F5F0] dark:bg-surface text-ink dark:text-[#E6E4DD] active:bg-accent active:text-[#F6F5F0]`;
+        }
+      });
+    }
+
+    function updateAll() {
+      currentOneRM = calculate1RM(state.weight, state.reps, state.formula);
+      document.getElementById('one-rm-value').textContent = formatWeight(currentOneRM);
+      renderPercentageTable();
+    }
+
+    function renderPercentageTable() {
+      const container = document.getElementById('percentage-rows');
+      container.innerHTML = '';
+
+      PERCENTAGE_TIERS.forEach(tier => {
+        const tierWeight = currentOneRM * (tier.pct / 100);
+        const formatted = formatWeight(tierWeight);
+
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-12 items-center px-3 py-2.5 text-xs font-bold tabular-nums';
+        row.innerHTML = `
+          <div class="col-span-3 ${tier.pct === 100 ? 'text-accent' : 'text-ink/80 dark:text-[#E6E4DD]/80'}">${tier.pct}%</div>
+          <div class="col-span-5 text-sm">${formatted} ${state.unit.toUpperCase()}</div>
+          <div class="col-span-4 text-right text-ink/60 dark:text-[#E6E4DD]/60">${tier.reps}</div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
