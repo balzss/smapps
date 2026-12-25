@@ -1,0 +1,12 @@
+body {
+  font-family: system-ui, sans-serif;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  margin: 0;
+}
+
+main {
+  max-width: 32rem;
+  padding: 1rem;
+}

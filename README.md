@@ -1,0 +1,41 @@
+# Small apps
+
+A collection of small one-off apps. Pushing to `main` deploys them to GitHub Pages. The home page lists every app.
+
+## Add an app
+
+1. Create a folder in `apps/`, for example `apps/my-app/`.
+2. Put an `index.html` in it, along with anything else the app needs.
+3. Commit and push.
+
+The app is served at `https://balzss.github.io/small-apps/my-app/` and shows up on the home page.
+
+Rules:
+
+- Apps are static files. There is no per-app build step.
+- Use relative paths for assets (`./app.js`, not `/app.js`). Apps are served from a subpath.
+- A folder whose name starts with `_` or `.` is skipped. Use `_` to hide a work in progress.
+
+## Optional `app.json`
+
+Put an `app.json` next to the app's `index.html` to control how its card looks:
+
+```json
+{
+  "title": "My App",
+  "description": "One line about what it does.",
+  "icon": "rocket"
+}
+```
+
+- `title` falls back to the `<title>` in `index.html`, then the folder name.
+- `description` falls back to `<meta name="description">`.
+- `icon` is a [Lucide icon](https://lucide.dev/icons) name in kebab-case. It falls back to `box`, and an unknown name logs a build warning.
+
+## Develop
+
+```sh
+npm install
+npm run build   # writes the site to dist/
+npx serve dist  # preview it
+```

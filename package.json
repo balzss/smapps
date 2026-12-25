@@ -1,0 +1,11 @@
+{
+  "name": "small-apps",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "lucide-static": "^1.96.0"
+  }
+}
